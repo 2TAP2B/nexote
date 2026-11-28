@@ -32,14 +32,20 @@ export function PriorityDot({ priority, size = 10 }: { priority: number; size?: 
   );
 }
 
-/** The priority's name in its color ("High"); nothing for no priority. */
+/** The priority's name in its color ("High"); nothing for no priority. The
+ * text is mixed toward the theme's text color: yellow or gray raw would sit
+ * too low-contrast on the light tint in light mode. The dot and the card
+ * edge keep the raw color. */
 export function PriorityBadge({ priority }: { priority: number }) {
   if (!isPriorityLevel(priority)) return null;
   const { color, label } = PRIORITIES[priority];
   return (
     <span
       className="inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide"
-      style={{ color, background: `color-mix(in srgb, ${color} 14%, transparent)` }}
+      style={{
+        color: `color-mix(in srgb, ${color} 72%, var(--foreground))`,
+        background: `color-mix(in srgb, ${color} 14%, transparent)`,
+      }}
       title={`${label} priority`}
     >
       {label}

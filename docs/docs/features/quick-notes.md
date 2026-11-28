@@ -119,7 +119,7 @@ The priority shows as its name in the level's color — on a thread's card and r
 - **A thread:** long-press its card in the quick notes or its row in the Threads view (right-click on desktop), or use **More** inside the thread. A thread's card and row take the priority's color on the left; a solved thread is struck through and moves to the end of the Threads view.
 - **A post:** long-press it; the sheet has the marks. The post's dot on the timeline takes the priority color, and a done post is struck through. Pinned posts appear in a bar at the top of the thread; tapping it jumps to them.
 
-A thread's marks are properties in its frontmatter (`pinned: true`, `priority: 2`, `status: done`); a post's marks follow its time in the heading, so they read in any Markdown tool: `### 2026-11-19 09:14 📌 P2 ✅`.
+A thread's marks are properties in its frontmatter (`pinned: true`, `priority: 2`, `status: done`); a post's marks follow its time in the heading, so they read in any Markdown tool: `### 2026-11-19 09:14 📌 P2 ✅` (the numbers run P1 = Critical, P2 = High, P3 = Medium, P4 = Low, P5 = Someday).
 
 In a thread, the arrow at the bottom right jumps to the latest post.
 
