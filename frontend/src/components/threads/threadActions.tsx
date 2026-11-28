@@ -53,13 +53,14 @@ export function threadMarkSections(thread: Thread, onError?: (message: string) =
   );
 }
 
-/** The hide/show solved-threads toggle for thread menus: a view switch (the
- * stream and the Threads list hide or show solved threads), offered next to
- * the marks so marking a topic solved and hiding it is one flow. */
+/** The hide/show done toggle for thread menus: a view switch (solved threads
+ * leave the stream and the Threads list, posts marked done leave the open
+ * thread), offered next to the marks so marking something done and hiding it
+ * is one flow. */
 export function doneVisibilitySection(hideDone: boolean, toggle: () => void): SheetAction[] {
   return [
     {
-      label: hideDone ? "Show solved threads" : "Hide solved threads",
+      label: hideDone ? "Show done & solved" : "Hide done & solved",
       icon: hideDone ? <Eye size={19} /> : <EyeOff size={19} />,
       onClick: toggle,
     },

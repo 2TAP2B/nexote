@@ -487,15 +487,18 @@ function ThreadPane({ vaultId, id, variant, onClose }: Props) {
   };
 
   const single = selected.length === 1 ? selected[0] : null;
-  const hideDoneTopics = useHideDoneTopics();
-  // In the open thread nothing visibly changes when the filter flips (the
-  // thread stays on screen by design), so confirm the toggle with a toast.
+  // One switch for everything marked done: solved threads leave the stream
+  // and the Threads list, posts marked done leave the open thread.
+  const [hideDone, toggleHideDone] = useHideDoneTopics();
+  const shownPosts = hideDone ? posts.filter((p) => !p.flags.done) : posts;
+  const hiddenDone = posts.length - shownPosts.length;
   const threadMarks = thread
     ? [
         ...threadMarkSections(thread, draft.setError),
-        doneVisibilitySection(hideDoneTopics[0], () => {
-          hideDoneTopics[1]();
-          showToast(hideDoneTopics[0] ? "Solved threads shown" : "Solved threads hidden");
+        doneVisibilitySection(hideDone, () => {
+          toggleHideDone();
+          // Without done posts the open thread looks the same: say it worked.
+          if (!posts.some((p) => p.flags.done)) showToast(hideDone ? "Done shown" : "Done hidden");
         }),
       ]
     : [];
@@ -720,6 +723,8 @@ function ThreadPane({ vaultId, id, variant, onClose }: Props) {
   const timelinePost = (post: ThreadPost, i: number, list: ThreadPost[]) => {
     const key = postKey(post);
     const first = i === 0;
+    // The list may skip done posts; "Started" belongs to the thread's first.
+    const started = post === posts[0];
     const last = i === list.length - 1;
     const newDay = first || post.day !== list[i - 1]?.day;
     const stamp = post.time ? (newDay ? `${dayLabel(post.day)} · ${post.time}` : post.time) : newDay ? dayLabel(post.day) : "";
@@ -739,7 +744,7 @@ function ThreadPane({ vaultId, id, variant, onClose }: Props) {
             style={
               isPriorityLevel(post.flags.priority)
                 ? { background: PRIORITIES[post.flags.priority].color }
-                : first
+                : started
                   ? { background: "var(--mob-accent)" }
                   : { background: "var(--mob-bg)", border: "2px solid var(--mob-accent)" }
             }
@@ -754,7 +759,7 @@ function ThreadPane({ vaultId, id, variant, onClose }: Props) {
         <div className="min-w-0 flex-1 pb-5">
           <div className="flex items-center gap-1.5 px-2 text-[12px] tabular-nums" style={{ color: "var(--mob-muted)" }}>
             {stamp && <span>{stamp}</span>}
-            {first && (
+            {started && (
               <span className="text-[10px] font-semibold uppercase tracking-wide" style={{ color: "var(--mob-accent)" }}>
                 Started
               </span>
@@ -853,6 +858,8 @@ function ThreadPane({ vaultId, id, variant, onClose }: Props) {
         </li>
       </ol>
     );
+  } else if (shownPosts.length === 0) {
+    content = <Notice title="Every post is done" text="Done posts are hidden." />;
   } else if (mobile) {
     // Phone: a timeline instead of chat bubbles (unlike quick notes). Each
     // post has its time on top and a dot on the rail; the line runs on to the
@@ -860,9 +867,9 @@ function ThreadPane({ vaultId, id, variant, onClose }: Props) {
     // hide behind a count: tapping it opens the post with them.
     content = (
       <ol className="flex flex-col">
-        {posts.map((post, i) => (
+        {shownPosts.map((post, i) => (
           <Fragment key={`${post.day}-${post.start}`}>
-            {timelinePost(post, i, posts)}
+            {timelinePost(post, i, shownPosts)}
             {post.comments.length > 0 && (
               <li className="-mt-3 flex gap-1">
                 <span aria-hidden className="w-5 shrink-0" />
@@ -890,7 +897,7 @@ function ThreadPane({ vaultId, id, variant, onClose }: Props) {
   } else {
     content = (
       <ol className="flex flex-col gap-1.5">
-        {posts.map((post, i) => {
+        {shownPosts.map((post, i) => {
           const key = postKey(post);
           const first = i === 0;
           const flags = post.flags;
@@ -901,7 +908,7 @@ function ThreadPane({ vaultId, id, variant, onClose }: Props) {
               className="flex flex-col rounded-xl transition-colors duration-500"
               style={flashKey === key ? { background: FLASH } : undefined}
             >
-              {(first || post.day !== posts[i - 1].day) && (
+              {(first || post.day !== shownPosts[i - 1].day) && (
                 <span
                   className="my-2 self-center rounded-full px-2.5 py-0.5 text-[11px] font-medium"
                   style={{ background: "var(--mob-surface)", color: "var(--mob-muted)" }}
@@ -987,6 +994,24 @@ function ThreadPane({ vaultId, id, variant, onClose }: Props) {
           );
         })}
       </ol>
+    );
+  }
+  // Hidden done posts stay one tap away, so the switch never looks like it
+  // swallowed posts.
+  if (thread && !detailPost && hiddenDone > 0) {
+    content = (
+      <>
+        <button
+          type="button"
+          onClick={toggleHideDone}
+          className="mx-auto mb-2 flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-medium"
+          style={{ background: "var(--mob-surface)", color: "var(--mob-muted)" }}
+        >
+          <CircleCheck size={13} style={{ color: DONE_GREEN }} />
+          {hiddenDone === 1 ? "1 done post hidden" : `${hiddenDone} done posts hidden`} · Show
+        </button>
+        {content}
+      </>
     );
   }
 
