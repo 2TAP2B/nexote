@@ -169,7 +169,7 @@ export default function ThreadsList({
             <FilterChip
               active={!hideDone}
               touch={touch}
-              title={hideDone ? "Show done threads" : "Hide done threads"}
+              title={hideDone ? "Show solved threads" : "Hide solved threads"}
               onClick={toggleHideDone}
             >
               <CircleCheck size={touch ? 13 : 12} style={hideDone ? { color: "#22c55e" } : undefined} />

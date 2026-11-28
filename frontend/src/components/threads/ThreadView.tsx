@@ -495,7 +495,7 @@ function ThreadPane({ vaultId, id, variant, onClose }: Props) {
         ...threadMarkSections(thread, draft.setError),
         doneVisibilitySection(hideDoneTopics[0], () => {
           hideDoneTopics[1]();
-          showToast(hideDoneTopics[0] ? "Done topics shown" : "Done topics hidden");
+          showToast(hideDoneTopics[0] ? "Solved threads shown" : "Solved threads hidden");
         }),
       ]
     : [];
