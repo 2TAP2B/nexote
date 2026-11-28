@@ -13,14 +13,22 @@ const listeners = new Set<() => void>();
 // localStorage changes, so the parsed result is cached by the raw string.
 let lastRaw: string | null = null;
 let lastValue = false;
+// localStorage that throws on write (private mode, quota): the toggled value
+// lives here until the tab closes.
+let broken = false;
+let sessionValue = false;
+
+function readRaw(): string | null {
+  try {
+    return localStorage.getItem(KEY);
+  } catch {
+    return null;
+  }
+}
 
 function getSnapshot(): boolean {
-  let raw: string | null = null;
-  try {
-    raw = localStorage.getItem(KEY);
-  } catch {
-    raw = null;
-  }
+  if (broken) return sessionValue;
+  const raw = readRaw();
   if (raw !== lastRaw) {
     lastRaw = raw;
     lastValue = raw === "1";
@@ -46,10 +54,12 @@ const getServerSnapshot = () => false;
 export function useHideDoneTopics(): [boolean, () => void] {
   const hide = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   const toggle = useCallback(() => {
+    const next = !getSnapshot();
     try {
-      localStorage.setItem(KEY, getSnapshot() ? "0" : "1");
+      localStorage.setItem(KEY, next ? "1" : "0");
     } catch {
-      // Private mode etc.: the toggle works for the session.
+      broken = true;
+      sessionValue = next;
     }
     for (const l of listeners) l();
   }, []);
