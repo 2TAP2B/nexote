@@ -3,8 +3,8 @@ pageType: home
 
 hero:
   name: Nexote
-  text: Markdown notes on your own server
-  tagline: A self-hosted, mobile-first markdown editor, heavily influenced by Obsidian.
+  text: Your notes, on your phone and your own server
+  tagline: An Obsidian-style markdown editor that stays small and fast. Use it as a local editor on Android, run your own server for the browser, or sync both together.
   image:
     src: /logo.svg
     alt: Nexote logo
@@ -15,23 +15,25 @@ hero:
     - theme: alt
       text: Getting started
       link: /guide/getting-started
-
 features:
-  - title: Plain markdown files
-    details: Every note is a .md file with YAML frontmatter on the server's disk. There is no database.
-    link: /reference/data-format
-  - title: Editor with wikilinks
-    details: A rendered and a raw markdown view, [[wikilinks]], @ mentions, slash commands, tags, tasks and per-note history.
-    link: /features/editor
-  - title: Touch app for phones and tablets
-    details: A touch-first interface with swipeable panes, bottom sheets, a scroll-hiding toolbar and haptic feedback, picked automatically per device.
-    link: /features/mobile-app
-  - title: Android app
-    details: Nexote on the phone, with or without a server. Notes stay as Markdown files in a folder on the phone, sync both ways with your account once paired by QR code, and things shared from other apps land in Quick notes.
-    link: /features/android-app
-  - title: Quick notes
-    details: A messenger-style Notepad for short memos, with images, note links and voice memos transcribed by a speech-to-text server or your AI endpoint.
+  - title: Feels like Obsidian
+    details: Vaults of plain .md files, [[wikilinks]], tags, a command palette, a daily journal and Obsidian-style settings. No database - every note is a file you can read with any tool.
+    link: /guide/introduction
+  - title: Quick notes like a messenger
+    details: Write a memo to yourself the way you would in Telegram or Signal - one tap, type, send. Images, note links and voice memos with speech-to-text.
     link: /features/quick-notes
+  - title: Threads for projects
+    details: Turn a memo into a thread and keep replying over days. Priorities, pins, solved and done marks, tags - a small issue board for your software projects.
+    link: /features/quick-notes#threads
+  - title: Android app, with or without a server
+    details: Notes stay as Markdown files in a folder on the phone. Pair it with your server by QR code and both sides sync, with offline copies instead of lost edits.
+    link: /features/android-app
+  - title: Runs in any browser
+    details: A desktop interface with mouse and keyboard and a touch-first one for phones and tablets, at the same address. Installable, works offline.
+    link: /features/mobile-app
+  - title: Editor with wikilinks
+    details: A rendered and a raw markdown view, @ mentions, slash commands, callouts, tasks and a full history of every note.
+    link: /features/editor
   - title: Collections
     details: Typed sets of notes with custom fields, shown as a cover gallery. Books and records can be looked up by ISBN or on Discogs.
     link: /features/collections

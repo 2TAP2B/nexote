@@ -5,7 +5,7 @@ export default defineConfig({
   base: '/nexote/',
   title: 'Nexote',
   description:
-    'A self-hosted, mobile-first markdown editor, heavily influenced by Obsidian.',
+    'Obsidian-style markdown notes: a local editor on Android, your own server in any browser, or both, synced.',
   icon: '/logo.svg',
   logo: '/logo.svg',
   logoText: 'Nexote',

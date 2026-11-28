@@ -4,7 +4,7 @@
 
 # Nexote
 
-A self-hosted, mobile-first markdown editor, heavily influenced by Obsidian.
+Obsidian-style markdown notes - as a local editor on your Android phone, on your own server in any browser, or both, synced.
 
 [![Latest release](https://img.shields.io/github/v/release/2TAP2B/nexote?style=flat)](https://github.com/2TAP2B/nexote/releases/latest)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue?style=flat)](LICENSE)
@@ -16,7 +16,26 @@ A self-hosted, mobile-first markdown editor, heavily influenced by Obsidian.
 
 ## What it is
 
-Nexote runs on your own server and keeps your notes as plain markdown files with YAML frontmatter. There is no database: a note is a `.md` file named after its title, in a folder of a vault, and you can read, back up or move it with any tool. A small Go backend serves the files; a Next.js frontend with a Milkdown editor provides a desktop interface and a touch-first interface for phones and tablets, chosen per device. Several people can share one server, sign in with passkeys and work together in shared spaces.
+Nexote is a small, fast markdown editor heavily influenced by Obsidian. You can use it in three ways:
+
+- **As a local markdown editor on your phone.** The Android app keeps your notes as `.md` files in a folder on the phone. No server, no account.
+- **On your own server, in any browser.** A Go backend and a Next.js frontend: a desktop interface with mouse and keyboard, and a touch-first interface for phones and tablets at the same address.
+- **Both, synced.** Pair the Android app with your server by QR code and they sync both ways; a note changed on both sides is kept as an offline copy instead of being lost.
+
+There is no database: a note is a `.md` file with YAML frontmatter, named after its title, in a folder of a vault. You can read, back up or move it with any tool.
+
+## Why I built it
+
+- **I want a nicely designed app.** My day-to-day notes lived in Obsidian, so I took a lot of design decisions from there: vaults, wikilinks, the command palette, the settings layout, the calm look.
+- **I need super fast quick notes.** For years my fastest notebook was a message to myself in Telegram or Signal. Nexote's Quick notes work the same way - open, type, send - but the memos land in my own notes.
+- **I need speech-to-text.** Voice memos are transcribed by my own speech-to-text server (speaches, whisper.cpp) or any OpenAI-compatible endpoint.
+- **I need threads for my software projects.** A memo grows into a thread with replies over days, priorities, pins and solved/done marks - a small issue board per project.
+- **I want everything small, fast and browser compatible,** with sync to an Android app that also works on its own.
+
+## Security status
+
+> [!WARNING]
+> I run Nexote only in my private network, behind a local DNS with TLS certificates from a DNS-01 challenge. There is no public-facing instance, and the server has **not** been hardened or audited for the public internet (no rate limiting, no security review). Keep it in your LAN or behind a VPN such as Tailscale or WireGuard.
 
 <p align="center">
   <img src="docs/public/screenshots/readme-dashboard.png" alt="The Nexote dashboard" width="100%">
@@ -46,8 +65,8 @@ More screenshots, including the phone app, are in the [documentation](https://2t
 **Quick notes**
 - Messenger-style Notepad for short memos, with images and `@` note links.
 - Select memos to edit, copy, delete (with undo), turn them into a note or add them to a thread.
-- Swipe a memo left to turn it into a thread: replies over days, `#tags`, a Threads view on desktop and phone, and a thread panel next to the note on desktop.
-- Voice memos, transcribed by your OpenAI-compatible endpoint.
+- Swipe a memo left to turn it into a thread: replies over days, comments, `#tags`, priorities, pins, solved threads and done posts (with a switch to hide them), and a Threads view on desktop and phone.
+- Voice memos, transcribed by your own speech-to-text server (speaches, whisper.cpp) or your OpenAI-compatible endpoint.
 - The Notepad is private by default or lives in a vault of your choice.
 
 **Collections**
@@ -81,7 +100,7 @@ docker compose pull
 docker compose up -d
 ```
 
-`NEXOTE_PUBLIC_URL` must be the address people open in the browser. Sign-in uses passkeys, which browsers only allow over https on a domain name (or on `localhost`), so put a reverse proxy with TLS in front of port 3000. Without `.env` the URL defaults to `http://localhost:3000`, which is enough to try Nexote on the same machine.
+`NEXOTE_PUBLIC_URL` must be the address people open in the browser. Sign-in uses passkeys, which browsers only allow over https on a domain name (or on `localhost`), so put a reverse proxy with TLS in front of port 3000. A certificate from a DNS-01 challenge (for example with Caddy or Traefik) works for a domain that only resolves inside your network, so you get https without exposing the server. Without `.env` the URL defaults to `http://localhost:3000`, which is enough to try Nexote on the same machine.
 
 On first start the server prints a setup code:
 

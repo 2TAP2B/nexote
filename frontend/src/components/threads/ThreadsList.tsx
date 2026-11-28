@@ -1,7 +1,7 @@
 "use client";
 
 import { CircleCheck, MessagesSquare, Pin, Search, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { commentLabel, lastActivity, openThread, replyLabel, threadPreview, threadTags, type Thread } from "@/lib/threads";
 import { ActionMenu, type MenuAnchor } from "../ActionMenu";
@@ -31,6 +31,34 @@ function activityLabel(stamp: string): string {
 const rank = (t: Thread) => (t.pinned ? 0 : t.done ? 2 : 1);
 
 type Menu = { thread: Thread; at: MenuAnchor };
+
+// The filter chips stay on one line and scroll sideways. data-no-swipe keeps
+// the phone pager from taking the drag (from a side pane it claims every
+// horizontal swipe), and a vertical mouse wheel scrolls the row sideways on
+// desktop, where there is no horizontal wheel.
+function ChipRow({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || el.scrollWidth <= el.clientWidth) return;
+      e.preventDefault();
+      el.scrollLeft += e.deltaY;
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
+  return (
+    <div
+      ref={ref}
+      data-no-swipe
+      className="flex shrink-0 items-center gap-1.5 overflow-x-auto overscroll-x-contain px-2 pb-2 [scrollbar-width:thin]"
+    >
+      {children}
+    </div>
+  );
+}
 
 /**
  * The Threads sidebar view: every thread (personal store and vaults) —
@@ -135,7 +163,7 @@ export default function ThreadsList({
       {/* Filters: every tag across the threads (the active one clears on
           tap), the priorities in use, and whether solved threads show. */}
       {(tagCounts.length > 0 || priorities.length > 0 || anySolved) && (
-        <div className="flex max-h-40 flex-wrap items-center gap-1.5 overflow-y-auto px-2 pb-2">
+        <ChipRow>
           {tag && !tagCounts.some(([name]) => name === tag) && (
             <TagChip name={tag} count={0} active touch={touch} onClick={() => setTag(null)} />
           )}
@@ -176,7 +204,7 @@ export default function ThreadsList({
               <span>Solved</span>
             </FilterChip>
           )}
-        </div>
+        </ChipRow>
       )}
 
       {menuError && (

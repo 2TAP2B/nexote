@@ -2,6 +2,10 @@
 
 Nexote ships as a single container that runs both the Go backend and the Next.js server. A prebuilt image for `linux/amd64` and `linux/arm64` is published on the GitHub Container Registry as `ghcr.io/2tap2b/nexote`.
 
+:::warning Private networks only
+Nexote has not been hardened for the public internet. Run it in your LAN or behind a VPN; a domain with a certificate from a DNS-01 challenge gives you https (needed for passkeys) without opening a port. See [Security status](./introduction#security-status).
+:::
+
 ## Requirements
 
 - Docker with the Compose plugin.

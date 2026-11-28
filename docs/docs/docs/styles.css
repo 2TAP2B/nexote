@@ -1,36 +1,62 @@
 /*
- * Solid colors for the start page. The Rspress default paints the hero area
- * with large radial gradients (light: blue-purple washes on white; dark:
- * deep blue/purple glows on near black) and a gradient behind the title
- * text. These variables replace all of them with flat surfaces that match
- * the logo (#7c6ff0 on #1a1d29).
+ * Nexote colors for the docs, taken from the logo (#7c6ff0 on #1a1d29) and
+ * the app's accent.
+ *
+ * Rspress paints three things from these variables:
+ * - --rp-c-brand*: links, the active sidebar item, focus rings, the search
+ *   highlight. The default is a light blue that has nothing to do with the
+ *   app.
+ * - --rp-home-hero-title-bg: the hero title (clipped to the text) AND the
+ *   background of the brand button ("Introduction"). Setting it to `none`
+ *   made that button transparent - white text on a white page. It must stay
+ *   a paintable image, so a flat color is written as a one-color gradient.
+ * - --rp-home-background-bg / --rp-home-feature-bg: the radial washes behind
+ *   the hero and the diagonal fade on the feature cards, replaced by flat
+ *   surfaces.
  */
 
-:root,
-:where(html:not(.rp-dark)) {
-  /* Flat page: white, like the rest of the docs. */
+:root {
+  --rp-c-brand: #6d5ae0;
+  --rp-c-brand-light: #7c6ff0;
+  --rp-c-brand-lighter: #ddd8fc;
+  --rp-c-brand-dark: #5b47d1;
+  --rp-c-brand-darker: #4a39b0;
+  --rp-c-brand-tint: #7c6ff024;
+}
+
+html.rp-dark {
+  --rp-c-brand: #9b8bf7;
+  --rp-c-brand-light: #b2a6fa;
+  --rp-c-brand-lighter: #3a3366;
+  --rp-c-brand-dark: #7c6ff0;
+  --rp-c-brand-darker: #6d5ae0;
+  --rp-c-brand-tint: #9b8bf72e;
+}
+
+html:not(.rp-dark) {
   --rp-home-background-bg: #ffffff;
-  /* Feature cards: a plain surface instead of a diagonal fade. */
-  --rp-home-feature-bg: #f9fafb;
-  /* Title in the brand purple, no gradient background. */
-  --rp-home-hero-title-color: #6d5ae0;
-  --rp-home-hero-title-bg: none;
+  --rp-home-feature-bg: #f8f7fe;
+  --rp-home-hero-title-color: transparent;
+  --rp-home-hero-title-bg: linear-gradient(90deg, #5b47d1, #5b47d1);
   --rp-home-hero-secondary-color: #6d5ae0;
 }
 
-html.rp-dark,
-:where(html.rp-dark) {
-  /* Flat page: the logo's dark navy, slightly above pure black so the
-   * sections still separate. */
+html.rp-dark {
   --rp-home-background-bg: #1a1d29;
   --rp-home-feature-bg: #232634;
-  --rp-home-hero-title-color: #9b8bf7;
-  --rp-home-hero-title-bg: none;
+  --rp-home-hero-title-color: transparent;
+  --rp-home-hero-title-bg: linear-gradient(90deg, #9b8bf7, #9b8bf7);
   --rp-home-hero-secondary-color: #9b8bf7;
 }
 
-/* The hero area owns the flat color now: no leftover shading. */
-.rspress-home-hero,
-[class*="home-hero"] {
-  background-image: none;
+/* The brand button takes the title's color as its background; in the dark
+ * theme that's a light purple, so the label turns dark to stay readable. */
+html.rp-dark .rp-button--brand {
+  color: #1a1d29;
+}
+
+/* Feature cards: a quiet purple edge on hover instead of the default glow. */
+.rp-home-feature__item:hover,
+[class*="home-feature"] a:hover {
+  border-color: var(--rp-c-brand-light);
 }

@@ -1,18 +1,27 @@
 # Introduction
 
-Nexote is a self-hosted, mobile-first markdown editor, heavily influenced by Obsidian. It runs on your own server as a small Go backend and a Next.js frontend. You use it in a browser: a desktop interface with mouse and keyboard, and a touch-first interface on phones and tablets, at the same address.
+Nexote is a markdown editor heavily influenced by Obsidian. It works in three ways:
 
-Nexote also runs without a server: the [Android app](../features/android-app) keeps the notes in a folder on the phone and brings the same touch interface.
+- **On the phone only.** The [Android app](../features/android-app) is a local markdown editor: notes stay as `.md` files in a folder on the phone, no server and no account needed.
+- **On your own server.** A small Go backend and a Next.js frontend, used in any browser: a desktop interface with mouse and keyboard, and a touch-first interface on phones and tablets, at the same address.
+- **Both, synced.** Pair the Android app with your server by QR code, and the phone's folder and your account sync both ways.
 
 ![The desktop editor](/screenshots/desktop-editor.png)
 
 ## Why Nexote
 
-Obsidian keeps notes as plain markdown files in a folder, which makes them easy to read, back up and move. It is also a desktop and mobile app that syncs files between devices. Nexote keeps the file-based model but moves it onto a server:
+Nexote started as a personal tool, built around how its author works every day:
 
-- The notes live in one place, on a machine you control, and every browser sees the same state. Changes made elsewhere appear in open tabs right away.
-- Several people can use one server. Accounts sign in with passkeys, and notes can be shared in spaces.
-- The phone interface is its own app, built for one-handed use, not a scaled-down desktop page. It can be installed as a progressive web app and keeps working offline.
+- **A nicely designed app.** Day-to-day work happened in Obsidian, so many design decisions come from there: vaults of plain markdown files, wikilinks, the command palette, the settings layout. Nexote should feel as calm and polished, on the desktop and on the phone.
+- **Super fast quick notes.** The quickest way to remember something was a message to yourself in Telegram or Signal. [Quick notes](../features/quick-notes) work the same way: open, type, send - the memo lands in a Notepad note, not in a chat app.
+- **Speech-to-text.** Talking is faster than typing on a phone, so voice memos are transcribed by your own speech-to-text server (speaches, whisper.cpp) or an AI endpoint.
+- **Threads for software projects.** A memo can grow into a thread with replies over days, priorities, pins, solved and done marks - a small issue board for each project.
+- **Small, fast and browser compatible.** No database, no Electron: a Go binary, plain files and a web app that runs in any modern browser.
+- **Sync with an Android app.** The same interface as an app on the phone, which works offline and on its own, and syncs with the server when you want it to.
+
+## Security status
+
+Nexote is developed for a private network. The author runs it behind a local DNS with TLS certificates from a DNS-01 challenge, so there is no public-facing instance. Accounts use passkeys, tokens are stored only as hashes and changing requests must come from the configured origin, but the server has **not** been hardened or audited for exposure on the public internet: no route is rate limited (including the short setup code shown before the first account exists) and there has been no security review. Keep it inside your LAN or a VPN such as Tailscale or WireGuard; if you do expose it, put an authenticating reverse proxy in front of it.
 
 ## Influence of Obsidian
 
