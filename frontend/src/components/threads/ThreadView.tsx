@@ -488,8 +488,16 @@ function ThreadPane({ vaultId, id, variant, onClose }: Props) {
 
   const single = selected.length === 1 ? selected[0] : null;
   const hideDoneTopics = useHideDoneTopics();
+  // In the open thread nothing visibly changes when the filter flips (the
+  // thread stays on screen by design), so confirm the toggle with a toast.
   const threadMarks = thread
-    ? [...threadMarkSections(thread, draft.setError), doneVisibilitySection(...hideDoneTopics)]
+    ? [
+        ...threadMarkSections(thread, draft.setError),
+        doneVisibilitySection(hideDoneTopics[0], () => {
+          hideDoneTopics[1]();
+          showToast(hideDoneTopics[0] ? "Done topics shown" : "Done topics hidden");
+        }),
+      ]
     : [];
 
   const jumpToLatest = () => {

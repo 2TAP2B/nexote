@@ -135,7 +135,7 @@ export default function ThreadsList({
       {/* Filters: every tag across the threads (the active one clears on
           tap), the priorities in use, and whether solved threads show. */}
       {(tagCounts.length > 0 || priorities.length > 0 || anySolved) && (
-        <div className="no-scrollbar flex shrink-0 items-center gap-1.5 overflow-x-auto px-2 pb-2">
+        <div className="flex max-h-40 flex-wrap items-center gap-1.5 overflow-y-auto px-2 pb-2">
           {tag && !tagCounts.some(([name]) => name === tag) && (
             <TagChip name={tag} count={0} active touch={touch} onClick={() => setTag(null)} />
           )}
