@@ -7,8 +7,9 @@ import { commentLabel, lastActivity, openThread, replyLabel, threadPreview, thre
 import { ActionMenu, type MenuAnchor } from "../ActionMenu";
 import type { SheetAction } from "../mobile/MobileActionSheet";
 import { isPriorityLevel, PRIORITIES, PRIORITY_LEVELS, PriorityBadge, PriorityDot, type PriorityLevel } from "./priority";
-import { threadMarkSections } from "./threadActions";
+import { doneVisibilitySection, threadMarkSections } from "./threadActions";
 import { useAllThreads } from "./useAllThreads";
+import { useHideDoneTopics } from "./useHideDoneTopics";
 import { useLongPress, type MenuOpener } from "./useLongPress";
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
@@ -49,7 +50,7 @@ export default function ThreadsList({
   const [query, setQuery] = useState("");
   const [tag, setTag] = useState<string | null>(null);
   const [priority, setPriority] = useState<PriorityLevel | null>(null);
-  const [showSolved, setShowSolved] = useState(true);
+  const [hideDone, toggleHideDone] = useHideDoneTopics();
   const [menu, setMenu] = useState<Menu | null>(null);
   const [menuError, setMenuError] = useState<string | null>(null);
 
@@ -80,16 +81,17 @@ export default function ThreadsList({
       (r) =>
         (!tag || r.tags.includes(tag)) &&
         (priority === null || r.thread.priority === priority) &&
-        (showSolved || !r.thread.done) &&
+        (!hideDone || !r.thread.done) &&
         (!q ||
           r.thread.title.toLowerCase().includes(q) ||
           r.thread.posts.some((p) => p.text.toLowerCase().includes(q))),
     );
-  }, [rows, query, tag, priority, showSolved]);
+  }, [rows, query, tag, priority, hideDone]);
 
   const menuSections = (thread: Thread): SheetAction[][] => [
     [{ label: "Open", icon: <MessagesSquare size={touch ? 19 : 14} />, onClick: () => openThread(thread) }],
     ...threadMarkSections(thread, setMenuError),
+    doneVisibilitySection(hideDone, toggleHideDone),
   ];
 
   const fs = touch
@@ -165,12 +167,12 @@ export default function ThreadsList({
           })}
           {anySolved && (
             <FilterChip
-              active={showSolved}
+              active={!hideDone}
               touch={touch}
-              title={showSolved ? "Hide solved threads" : "Show solved threads"}
-              onClick={() => setShowSolved(!showSolved)}
+              title={hideDone ? "Show done threads" : "Hide done threads"}
+              onClick={toggleHideDone}
             >
-              <CircleCheck size={touch ? 13 : 12} style={showSolved ? undefined : { color: "#22c55e" }} />
+              <CircleCheck size={touch ? 13 : 12} style={hideDone ? { color: "#22c55e" } : undefined} />
               <span>Solved</span>
             </FilterChip>
           )}

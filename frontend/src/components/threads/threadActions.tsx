@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleCheck, CircleSlash, Pin, PinOff, RotateCcw } from "lucide-react";
+import { CircleCheck, CircleSlash, Eye, EyeOff, Pin, PinOff, RotateCcw } from "lucide-react";
 
 import { setThreadMeta, type PostFlags, type Thread } from "@/lib/threads";
 import type { SheetAction } from "../mobile/MobileActionSheet";
@@ -51,4 +51,17 @@ export function threadMarkSections(thread: Thread, onError?: (message: string) =
       ),
     "thread",
   );
+}
+
+/** The hide/show done topics toggle for thread menus: a view switch (the
+ * stream and the Threads list hide or show solved threads), offered next to
+ * the marks so marking a topic done and hiding it is one flow. */
+export function doneVisibilitySection(hideDone: boolean, toggle: () => void): SheetAction[] {
+  return [
+    {
+      label: hideDone ? "Show done topics" : "Hide done topics",
+      icon: hideDone ? <Eye size={19} /> : <EyeOff size={19} />,
+      onClick: toggle,
+    },
+  ];
 }

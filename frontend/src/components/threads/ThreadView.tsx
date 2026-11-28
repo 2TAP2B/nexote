@@ -37,7 +37,8 @@ import { DraftError, HeaderButton, ImageViewer, MemoToast, SelectCircle, useMemo
 import { PinnedBar, type PinnedItem } from "./PinnedBar";
 import { commentKey, dayLabel, PostComments } from "./PostComments";
 import { isPriorityLevel, PRIORITIES, PriorityBadge, PriorityDot } from "./priority";
-import { markSections, threadMarkSections } from "./threadActions";
+import { doneVisibilitySection, markSections, threadMarkSections } from "./threadActions";
+import { useHideDoneTopics } from "./useHideDoneTopics";
 import { errorText, useMemoDraft } from "./useMemoDraft";
 import { useNoteRefs } from "./useNoteRefs";
 
@@ -486,7 +487,10 @@ function ThreadPane({ vaultId, id, variant, onClose }: Props) {
   };
 
   const single = selected.length === 1 ? selected[0] : null;
-  const threadMarks = thread ? threadMarkSections(thread, draft.setError) : [];
+  const hideDoneTopics = useHideDoneTopics();
+  const threadMarks = thread
+    ? [...threadMarkSections(thread, draft.setError), doneVisibilitySection(...hideDoneTopics)]
+    : [];
 
   const jumpToLatest = () => {
     const list = listRef.current;

@@ -45,6 +45,7 @@ import { PinnedBar, type PinnedItem } from "../threads/PinnedBar";
 import { ThreadCard } from "../threads/ThreadCard";
 import { errorText, useMemoDraft } from "../threads/useMemoDraft";
 import { useAllThreads } from "../threads/useAllThreads";
+import { useHideDoneTopics } from "../threads/useHideDoneTopics";
 import { useNoteRefs } from "../threads/useNoteRefs";
 import { MemoBubble, type NoteRef } from "./MemoBubble";
 import { MemoComposer } from "./MemoComposer";
@@ -249,13 +250,16 @@ export default function QuickCapturePane({
   // Every thread, not only those next to this device's Notepad: another
   // device may keep its Notepad (and so its threads) elsewhere.
   const { threads } = useAllThreads();
+  const [hideDoneTopics] = useHideDoneTopics();
   const stream = useMemo(() => {
     const items: StreamItem[] = [
       ...entries.map((entry): StreamItem => ({ kind: "memo", key: `${entry.day} ${entry.time.padStart(5, "0")}`, entry })),
-      ...threads.map((thread): StreamItem => ({ kind: "thread", key: lastActivity(thread), thread })),
+      ...threads
+        .filter((t) => !hideDoneTopics || !t.done)
+        .map((thread): StreamItem => ({ kind: "thread", key: lastActivity(thread), thread })),
     ];
     return items.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
-  }, [entries, threads]);
+  }, [entries, threads, hideDoneTopics]);
   const visible = useMemo(
     () => (tagFilter ? stream.filter((item) => hasTag(item, tagFilter)) : stream),
     [stream, tagFilter],

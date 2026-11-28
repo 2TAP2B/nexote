@@ -6,7 +6,8 @@ import { useState } from "react";
 import { replyLabel, threadPreview, threadTags, type Thread } from "@/lib/threads";
 import { MobileActionSheet } from "../mobile/MobileActionSheet";
 import { isPriorityLevel, PRIORITIES, PriorityBadge } from "./priority";
-import { threadMarkSections } from "./threadActions";
+import { doneVisibilitySection, threadMarkSections } from "./threadActions";
+import { useHideDoneTopics } from "./useHideDoneTopics";
 import { useLongPress } from "./useLongPress";
 
 /**
@@ -35,6 +36,7 @@ export function ThreadCard({
   const tags = threadTags(thread);
   const [menu, setMenu] = useState(false);
   const pressHandlers = useLongPress(() => setMenu(true));
+  const hideDoneTopics = useHideDoneTopics();
   const edge = isPriorityLevel(thread.priority) ? PRIORITIES[thread.priority].color : "var(--mob-accent)";
   const title = thread.title || "Untitled thread";
 
@@ -111,6 +113,7 @@ export function ThreadCard({
           sections={[
             [{ label: "Open", icon: <MessagesSquare size={19} />, onClick: onOpen }],
             ...threadMarkSections(thread, onError),
+            doneVisibilitySection(...hideDoneTopics),
           ]}
           onClose={() => setMenu(false)}
         />
