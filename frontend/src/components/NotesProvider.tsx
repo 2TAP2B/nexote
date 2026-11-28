@@ -12,7 +12,11 @@ import {
 
 import { api, ApiError, isCollectionsVault, type CollectionMeta, type FolderMeta, type GitConfig, type GitStatusInfo, type Note, type NoteMeta, type SpaceInfo, type TagCount, type TaskItem, type VaultMeta } from "@/lib/api";
 import { migrateLegacyDashboard, type DashSection } from "@/lib/dashboard";
-import { localDateKey, replaceOrAddTitleHeading } from "@/lib/note-utils";
+import { extractTitleHeading, formatTitle, localDateKey, replaceOrAddTitleHeading } from "@/lib/note-utils";
+
+// formatTitle moved to lib/note-utils (the daily-notes display needs it
+// without the provider); every importer keeps its path.
+export { formatTitle } from "@/lib/note-utils";
 import { HOME_VAULT, NOTEPAD_TITLE } from "@/lib/notepad";
 import { OPEN_WIKILINK_EVENT } from "@/lib/editor-events";
 import { NOTE_CHANGE_EVENT, TREE_CHANGE_EVENT } from "@/lib/threads";
@@ -301,41 +305,6 @@ export function useNotes() {
   const ctx = useContext(NotesContext);
   if (!ctx) throw new Error("useNotes must be used within NotesProvider");
   return ctx;
-}
-
-// Replaces tokens in a title template with the current date/time.
-// Supported tokens:
-//   DAY   → full weekday name (Monday)
-//   DDD   → abbreviated weekday (Mon)
-//   DD    → day of month, zero-padded (12)
-//   MM    → month number, zero-padded (08)
-//   MMM   → abbreviated month name (Aug)
-//   YY    → 2-digit year (25)
-//   YYYY  → 4-digit year (2025)
-//   HH    → hours, zero-padded 24h (14)
-//   mm    → minutes, zero-padded (30)
-//   ss    → seconds, zero-padded (05)
-// Any literal text not matching a token is kept as-is.
-export function formatTitle(template: string, date = new Date()): string {
-  const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-  const daysShort = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-  const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-  const monthsShort = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-  const pad = (n: number) => String(n).padStart(2, "0");
-
-  // Replace longest tokens first so "YYYY" doesn't partially match "YY".
-  return template
-    .replace(/DAY/g, days[date.getDay()])
-    .replace(/DDD/g, daysShort[date.getDay()])
-    .replace(/YYYY/g, String(date.getFullYear()))
-    .replace(/MMM/g, monthsShort[date.getMonth()])
-    .replace(/YY/g, pad(date.getFullYear() % 100))
-    .replace(/DD/g, pad(date.getDate()))
-    .replace(/MM/g, pad(date.getMonth() + 1))
-    .replace(/HH/g, pad(date.getHours()))
-    .replace(/mm/g, pad(date.getMinutes()))
-    .replace(/ss/g, pad(date.getSeconds()));
 }
 
 // --- URL helpers ---
@@ -797,7 +766,7 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
       void (async () => {
         try {
           journalIdsRef.current.add(fromUrl.noteId!);
-          const note = await api.journalGet(fromUrl.noteId!);
+          const note = await formatDailyHeading(await api.journalGet(fromUrl.noteId!));
           setNotesById((prev) => ({ ...prev, [note.id]: note }));
           setOpenTabs(appendOpenTab(readStoredTabs() ?? [DASHBOARD_ID], note.id));
           setActiveId(note.id);
@@ -822,7 +791,7 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
         void (async () => {
           try {
             if (!notesByIdRef.current[nid]) {
-              const note = await api.journalGet(nid);
+              const note = await formatDailyHeading(await api.journalGet(nid));
               setNotesById((prev) => ({ ...prev, [note.id]: note }));
             }
             setOpenTabs((prev) => appendOpenTab(prev, nid));
@@ -1993,9 +1962,29 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
     void refreshTasks();
   }, [refreshTasks]);
 
+  // Brings a daily note's first heading to the configured date format (it is
+  // how the note names its day in the editor). Only the heading that mirrors
+  // the title is touched, so a hand-written heading is never changed, and it
+  // runs once per note: afterwards the heading no longer equals the title.
+  // The format comes from the ref so the one-shot URL handlers (registered
+  // with empty deps) always see the current setting.
+  const formatDailyHeading = useCallback(async (note: Note) => {
+    const fmt = settingsRef.current.dailyDateFormat.trim();
+    if (!fmt || !/^\d{4}-\d{2}-\d{2}$/.test(note.title)) return note;
+    if (extractTitleHeading(note.body) !== note.title) return note;
+    const heading = formatTitle(fmt, new Date(`${note.title}T00:00`));
+    const body = note.body.replace(/^##? .+$/m, `## ${heading}`);
+    if (body === note.body) return note;
+    await api.journalUpdate(note.id, { body }).catch(() => undefined);
+    return { ...note, body };
+  }, []);
+
   const openDaily = useCallback(async (date?: string) => {
     try {
-      const note = await api.journalDaily(date ?? localDateKey());
+      const day = date ?? localDateKey();
+      const fmt = settingsRef.current.dailyDateFormat.trim();
+      const heading = fmt ? formatTitle(fmt, new Date(`${day}T00:00`)) : "";
+      const note = await formatDailyHeading(await api.journalDaily(day, heading));
       journalIdsRef.current.add(note.id);
       setNotesById((prev) => ({ ...prev, [note.id]: note }));
       void refreshJournal();
@@ -2005,7 +1994,7 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to open daily journal");
     }
-  }, [refreshJournal]);
+  }, [refreshJournal, formatDailyHeading]);
 
   const remove = useCallback(
     async (id: string) => {

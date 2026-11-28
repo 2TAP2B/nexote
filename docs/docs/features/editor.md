@@ -155,7 +155,7 @@ Each account has a personal journal with one note per day, titled `YYYY-MM-DD`. 
 
 Below the calendar, the Daily notes view lists the entries of the month shown, newest first. Each entry has a date tile (weekday and day; today's is filled), "Today", "Yesterday" or the weekday for the last week and the date for older days, and the first two lines of what you wrote. While today has no entry yet, the current month's list starts with **Write today's entry**.
 
-**Settings › Editor › Daily notes** changes how the dates in that list are shown (for example `DD.MM.YYYY` instead of "Today" and "Yesterday"). The note titles stay `YYYY-MM-DD` so the days keep matching.
+**Settings › Editor › Daily notes** changes how daily notes are named (for example `DD.MM.YYYY` instead of "Today" and "Yesterday"): in this list, and as the first heading of a daily note — written when the note is created, so every device shows the same text. The note titles stay `YYYY-MM-DD` so the days keep matching.
 
 ## Note tree
 

@@ -13,6 +13,7 @@ import { useItemActions } from "@/components/collections/useItemActions";
 import RawMarkdownTextarea from "@/components/RawMarkdownTextarea";
 import { SyncDot } from "@/components/SyncDot";
 import { useNotes, DASHBOARD_ID } from "@/lib/notes-context";
+import { shownNoteTitle } from "@/lib/note-utils";
 import { useCanEdit } from "@/components/useCanEdit";
 import { editorFontStack } from "@/lib/editor-fonts";
 import type { Note } from "@/lib/api";
@@ -573,6 +574,7 @@ function ViewOnlyPill() {
 
 // The ⋯ of an open collection item: edit details, pin, history, delete.
 function ItemActionsButton({ note, onOpenHistory }: { note: Note; onOpenHistory?: () => void }) {
+  const { settings, isJournalNote } = useNotes();
   const { sections, element } = useItemActions(note, { touch: true, onOpenHistory });
   const [menu, setMenu] = useState<MenuAnchor | null>(null);
   // A viewer without history has nothing to pick.
@@ -586,7 +588,7 @@ function ItemActionsButton({ note, onOpenHistory }: { note: Note; onOpenHistory?
         <ActionMenu
           at={menu}
           touch
-          title={note.title || "Untitled"}
+          title={shownNoteTitle(note.title || "Untitled", isJournalNote(note.id), settings.dailyDateFormat)}
           sections={sections}
           onClose={() => setMenu(null)}
         />

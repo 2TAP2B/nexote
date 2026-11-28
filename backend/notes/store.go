@@ -724,12 +724,22 @@ var ErrInvalidDate = errors.New("invalid date, want YYYY-MM-DD")
 // exists it is returned as-is; otherwise it is created — past and future dates
 // included. The whole check-then-create runs under the write mutex so two
 // concurrent calls can never create two notes for the same date.
-func (s *Store) Daily(date string) (Document, error) {
+// Daily opens (and creates) the day's journal note. The title is the date,
+// which the app matches days by; heading is how the note's first heading
+// names the day (the client sends its date format, empty or invalid values
+// fall back to the date) — written once at creation, so every device shows
+// the same content.
+func (s *Store) Daily(date, heading string) (Document, error) {
 	now := time.Now().UTC()
 	if date == "" {
 		date = now.Format("2006-01-02")
 	} else if _, err := time.Parse("2006-01-02", date); err != nil {
 		return Document{}, ErrInvalidDate
+	}
+	// The heading is display data: one line, no markdown surprises.
+	heading = strings.Join(strings.Fields(heading), " ")
+	if heading == "" || len(heading) > 120 {
+		heading = date
 	}
 
 	s.writeMu.Lock()
@@ -758,7 +768,7 @@ func (s *Store) Daily(date string) (Document, error) {
 			CreatedAt: now,
 			UpdatedAt: now,
 		},
-		Body: fmt.Sprintf("## %s\n\n", date),
+		Body: fmt.Sprintf("## %s\n\n", heading),
 	}
 	if err := s.write(doc); err != nil {
 		return Document{}, err

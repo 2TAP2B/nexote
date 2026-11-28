@@ -113,10 +113,11 @@ export function EditorSettings() {
   );
 }
 
-// How the dates of daily notes show in the journal sidebar. Empty keeps the
-// smart labels (Today, Yesterday, the locale's weekday and date); a format
-// replaces them everywhere. The note titles stay YYYY-MM-DD — the sidebar
-// and the calendar match days by title, so they must not change.
+// How daily notes are named: the journal sidebar's entries and the first
+// heading of a daily note (written when the note is created). Empty keeps
+// the smart labels (Today, Yesterday, the weekday or date of older entries).
+// The note titles stay YYYY-MM-DD — the sidebar and the calendar match days
+// by title, so they must not change.
 function DailyDateFormatSetting() {
   const { settings, updateSettings } = useNotes();
   const id = useId();
@@ -129,10 +130,10 @@ function DailyDateFormatSetting() {
     <>
       <DropdownSetting
         name="Date format"
-        description="The dates in the journal sidebar. “Default” shows Today and Yesterday and the weekday or date of older entries."
+        description="How daily notes are named, in the journal sidebar and as a new daily note's heading. Default shows Today and Yesterday and the weekday or date of older entries."
         value={customOpen ? CUSTOM : value === "" ? "default" : value}
         options={[
-          { value: "default", label: `Default (${formatTitle("DAY", now)}, ${formatTitle("DD MMM YYYY", now)})` },
+          { value: "default", label: "Default" },
           ...DATE_PRESETS.map((p) => ({ value: p, label: formatTitle(p, now) })),
           { value: CUSTOM, label: "Custom…" },
         ]}
@@ -146,7 +147,7 @@ function DailyDateFormatSetting() {
           stacked
           htmlFor={id}
           name="Custom format"
-          description="Codes like YYYY or MMM are replaced with the entry's date."
+          description="Same codes as the date button: YYYY, MM, DD, DDD, DAY, …"
         >
           <TextInput
             id={id}
@@ -155,17 +156,9 @@ function DailyDateFormatSetting() {
             placeholder="DD.MM.YYYY"
             onChange={(v) => updateSettings({ dailyDateFormat: v })}
           />
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {TITLE_CODES.map((code) => (
-              <span
-                key={code}
-                className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-1.5 py-0.5 text-[11px]"
-              >
-                <code className="font-mono text-foreground">{code}</code>
-                <span className="text-muted-foreground">{formatTitle(code, now)}</span>
-              </span>
-            ))}
-          </div>
+          <p className="mt-2 text-xs text-muted-foreground">
+            Shows <span className="font-medium text-foreground">{formatTitle(value.trim() || "DD.MM.YYYY", now)}</span>
+          </p>
         </SettingItem>
       )}
     </>

@@ -1375,8 +1375,9 @@ func (h *Handler) journalDaily(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Optional ?date=YYYY-MM-DD opens-or-creates that day's note; the client
-	// sends its local date so "today" follows the user's timezone.
-	doc, err := journal.Daily(r.URL.Query().Get("date"))
+	// sends its local date so "today" follows the user's timezone. ?heading=
+	// names the created note's first heading in the client's date format.
+	doc, err := journal.Daily(r.URL.Query().Get("date"), r.URL.Query().Get("heading"))
 	if errors.Is(err, notes.ErrInvalidDate) {
 		writeError(w, http.StatusBadRequest, err)
 		return

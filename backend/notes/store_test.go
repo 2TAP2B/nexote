@@ -252,7 +252,7 @@ func TestSanitizePath(t *testing.T) {
 
 func TestDailyCreatesAndReuses(t *testing.T) {
 	s := newTestStore(t)
-	d1, err := s.Daily("")
+	d1, err := s.Daily("", "")
 	if err != nil {
 		t.Fatalf("Daily: %v", err)
 	}
@@ -263,7 +263,7 @@ func TestDailyCreatesAndReuses(t *testing.T) {
 		t.Fatal("daily body should be seeded")
 	}
 	// Second call returns the same note (not a new one).
-	d2, err := s.Daily("")
+	d2, err := s.Daily("", "")
 	if err != nil {
 		t.Fatalf("Daily 2: %v", err)
 	}
@@ -272,25 +272,57 @@ func TestDailyCreatesAndReuses(t *testing.T) {
 	}
 }
 
+// The heading names the day in the client's format; the title (what days
+// are matched by) always stays the date, and a bad or too-long heading
+// falls back to it. The heading is only written at creation: an existing
+// day's note is returned untouched.
+func TestDailyHeadingNamesTheDay(t *testing.T) {
+	s := newTestStore(t)
+	d1, err := s.Daily("2026-11-28", " 28.11.2026 ")
+	if err != nil {
+		t.Fatalf("Daily: %v", err)
+	}
+	if d1.Meta.Title != "2026-11-28" {
+		t.Errorf("title = %q, want the date", d1.Meta.Title)
+	}
+	if d1.Body != "## 28.11.2026\n\n" {
+		t.Errorf("body = %q", d1.Body)
+	}
+	for _, bad := range []string{"", "line1\nline2", strings.Repeat("x", 200)} {
+		d2, err := s.Daily("2026-11-29", bad)
+		if err != nil {
+			t.Fatalf("Daily: %v", err)
+		}
+		if d2.Body != "## 2026-11-29\n\n" {
+			t.Errorf("Daily %q: body = %q, want the date fallback", bad, d2.Body)
+		}
+	}
+	// The existing day is returned as it is, whatever the heading says.
+	d3, err := s.Daily("2026-11-28", "something else")
+	if err != nil || d3.Meta.ID != d1.Meta.ID || d3.Body != d1.Body {
+		t.Errorf("existing day changed: %v, %q vs %q", err, d3.Body, d1.Body)
+	}
+}
+
 func TestDailyForExplicitDate(t *testing.T) {
 	s := newTestStore(t)
-	past, err := s.Daily("2020-02-29")
+	past, err := s.Daily("2020-02-29", "")
 	if err != nil {
 		t.Fatalf("Daily past: %v", err)
 	}
 	if past.Meta.Title != "2020-02-29" || past.Meta.Path != "Journal" {
 		t.Fatalf("got title %q path %q", past.Meta.Title, past.Meta.Path)
 	}
-	future, err := s.Daily("2999-12-31")
+	future, err := s.Daily("2999-12-31", "")
 	if err != nil || future.Meta.ID == past.Meta.ID {
 		t.Fatalf("Daily future: %v (id %q)", err, future.Meta.ID)
 	}
-	again, err := s.Daily("2020-02-29")
+	again, err := s.Daily("2020-02-29", "")
 	if err != nil || again.Meta.ID != past.Meta.ID {
 		t.Fatalf("Daily reuse: %v, %q vs %q", err, again.Meta.ID, past.Meta.ID)
 	}
 	for _, bad := range []string{"2020-02-30", "20200229", "../etc", "2020-1-1"} {
-		if _, err := s.Daily(bad); !errors.Is(err, ErrInvalidDate) {
+		if _, err := s.Daily(bad, ""); !errors.Is(err, ErrInvalidDate) {
 			t.Errorf("Daily(%q) err = %v, want ErrInvalidDate", bad, err)
 		}
 	}

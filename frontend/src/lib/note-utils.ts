@@ -17,6 +17,52 @@ export function replaceOrAddTitleHeading(body: string, title: string): string {
   return body ? `${heading}\n\n${body}` : heading;
 }
 
+// Replaces tokens in a title template with the current date/time.
+// Supported tokens:
+//   DAY   → full weekday name (Monday)
+//   DDD   → abbreviated weekday (Mon)
+//   DD    → day of month, zero-padded (12)
+//   MM    → month number, zero-padded (08)
+//   MMM   → abbreviated month name (Aug)
+//   YY    → 2-digit year (25)
+//   YYYY  → 4-digit year (2025)
+//   HH    → hours, zero-padded 24h (14)
+//   mm    → minutes, zero-padded (30)
+//   ss    → seconds, zero-padded (05)
+// Any literal text not matching a token is kept as-is.
+export function formatTitle(template: string, date = new Date()): string {
+  const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  const daysShort = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const monthsShort = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+  const pad = (n: number) => String(n).padStart(2, "0");
+
+  // Replace longest tokens first so "YYYY" doesn't partially match "YY".
+  return template
+    .replace(/DAY/g, days[date.getDay()])
+    .replace(/DDD/g, daysShort[date.getDay()])
+    .replace(/YYYY/g, String(date.getFullYear()))
+    .replace(/MMM/g, monthsShort[date.getMonth()])
+    .replace(/YY/g, pad(date.getFullYear() % 100))
+    .replace(/DD/g, pad(date.getDate()))
+    .replace(/MM/g, pad(date.getMonth() + 1))
+    .replace(/HH/g, pad(date.getHours()))
+    .replace(/mm/g, pad(date.getMinutes()))
+    .replace(/ss/g, pad(date.getSeconds()));
+}
+
+const DATE_TITLE = /^\d{4}-\d{2}-\d{2}$/;
+
+// How a note's title is shown: a journal note's date title uses the
+// configured daily-notes format (Settings › Editor › Daily notes); the
+// stored title stays YYYY-MM-DD, so the day matching never changes. Other
+// notes show their title as it is.
+export function shownNoteTitle(title: string, journal: boolean, dateFormat: string): string {
+  if (!journal || !dateFormat.trim() || !DATE_TITLE.test(title)) return title;
+  return formatTitle(dateFormat.trim(), new Date(`${title}T00:00`));
+}
+
 // Local-time YYYY-MM-DD — the journal's day key (toISOString would shift
 // days across UTC midnight).
 export function localDateKey(d: Date = new Date()): string {

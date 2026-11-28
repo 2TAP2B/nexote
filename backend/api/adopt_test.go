@@ -39,7 +39,7 @@ func TestFirstAdminAdoptsPreAccountData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	day, err := legacyJournal.Daily("2026-02-01")
+	day, err := legacyJournal.Daily("2026-02-01", "")
 	if err != nil {
 		t.Fatal(err)
 	}

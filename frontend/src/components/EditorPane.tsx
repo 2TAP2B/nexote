@@ -26,8 +26,9 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useNotes } from "@/lib/notes-context";
+
 import { generateNoteTitle } from "@/lib/ai";
-import { extractTitleHeading, replaceOrAddTitleHeading } from "@/lib/note-utils";
+import { extractTitleHeading, replaceOrAddTitleHeading, shownNoteTitle } from "@/lib/note-utils";
 import { editorFontStack } from "@/lib/editor-fonts";
 import ContextMenu from "@/components/ContextMenu";
 import { ActionMenu, anchorBelow, type MenuAnchor } from "@/components/ActionMenu";
@@ -386,7 +387,7 @@ export default function EditorPane({
                   <span className="shrink-0 text-muted-foreground/40">/</span>
                 </>
               )}
-              <span className="truncate">{title}</span>
+              <span className="truncate">{shownNoteTitle(title, isJournalNote(activeId ?? ""), settings.dailyDateFormat)}</span>
             </span>
             <div className="flex-1" />
             <span className="text-xs text-muted-foreground/40">
@@ -454,7 +455,8 @@ export default function EditorPane({
               onClick={startEditingTitle}
               title={readOnly ? undefined : "Click to rename"}
             >
-              {activeNote.path ? `${activeNote.path} / ` : ""}{title}
+              {activeNote.path ? `${activeNote.path} / ` : ""}
+              {shownNoteTitle(title, isJournalNote(activeId ?? ""), settings.dailyDateFormat)}
             </span>
           )}
         </div>

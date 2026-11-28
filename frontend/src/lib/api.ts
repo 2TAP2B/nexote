@@ -542,9 +542,14 @@ export const api = {
   get: (vaultId: string, id: string) =>
     request<Note>(`${vaultBase(vaultId)}/notes/${id}`),
   // Journal (vault-independent) — always available. Opens-or-creates the note
-  // for date (local YYYY-MM-DD), past and future days included.
-  journalDaily: (date: string) =>
-    request<Note>(`/api/journal/daily?${new URLSearchParams({ date })}`),
+  // for date (local YYYY-MM-DD), past and future days included. heading names
+  // a created note's first heading in the client's date format (only used at
+  // creation; the title stays the date).
+  journalDaily: (date: string, heading?: string) => {
+    const q = new URLSearchParams({ date });
+    if (heading) q.set("heading", heading);
+    return request<Note>(`/api/journal/daily?${q}`);
+  },
   journalList: () =>
     request<ListResult>("/api/journal/notes"),
   journalGet: (id: string) =>
