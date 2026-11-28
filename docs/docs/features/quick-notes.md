@@ -104,15 +104,17 @@ Mockups are in the shared folder
 
 ### Pin, priority and solved
 
-Threads and their posts can carry marks for following up on work: **pinned**, a **priority** from P1 to P5, and **solved** (done).
+Threads and their posts can carry marks for following up on work: **pinned**, a **priority** (Critical, High, Medium, Low or Someday), and **solved** (done).
 
-| Priority | Color | Icon |
-| --- | --- | --- |
-| P1 Critical | red | flame |
-| P2 High | orange | double chevron up |
-| P3 Medium | yellow | equals |
-| P4 Low | blue | chevron down |
-| P5 Someday | gray | moon |
+| Priority | Color |
+| --- | --- |
+| Critical | red |
+| High | orange |
+| Medium | yellow |
+| Low | blue |
+| Someday | gray |
+
+The priority shows as its name in the level's color — on a thread's card and row (the edge takes the color too), in filters and menus.
 
 - **A thread:** long-press its card in the quick notes or its row in the Threads view (right-click on desktop), or use **More** inside the thread. A thread's card and row take the priority's color on the left; a solved thread is struck through and moves to the end of the Threads view.
 - **A post:** long-press it; the sheet has the marks. The post's dot on the timeline takes the priority color, and a done post is struck through. Pinned posts appear in a bar at the top of the thread; tapping it jumps to them.

@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { commentLabel, lastActivity, openThread, replyLabel, threadPreview, threadTags, type Thread } from "@/lib/threads";
 import { ActionMenu, type MenuAnchor } from "../ActionMenu";
 import type { SheetAction } from "../mobile/MobileActionSheet";
-import { isPriorityLevel, PRIORITIES, PRIORITY_LEVELS, PriorityBadge, type PriorityLevel } from "./priority";
+import { isPriorityLevel, PRIORITIES, PRIORITY_LEVELS, PriorityBadge, PriorityDot, type PriorityLevel } from "./priority";
 import { threadMarkSections } from "./threadActions";
 import { useAllThreads } from "./useAllThreads";
 import { useLongPress, type MenuOpener } from "./useLongPress";
@@ -148,18 +148,18 @@ export default function ThreadsList({
             />
           ))}
           {priorities.map((p) => {
-            const { Icon, color, label } = PRIORITIES[p];
+            const { color, label } = PRIORITIES[p];
             const active = priority === p;
             return (
               <FilterChip
                 key={p}
                 active={active}
                 touch={touch}
-                title={active ? "Clear priority filter" : `Only P${p} · ${label}`}
+                title={active ? "Clear priority filter" : `Only ${label} priority`}
                 onClick={() => setPriority(active ? null : p)}
               >
-                <Icon size={touch ? 13 : 12} style={active ? undefined : { color }} />
-                <span>P{p}</span>
+                <PriorityDot priority={p} size={touch ? 11 : 10} />
+                <span>{label}</span>
               </FilterChip>
             );
           })}
@@ -304,7 +304,7 @@ function ThreadRow({
           className="flex w-full min-w-0 items-center gap-1.5 truncate"
           style={{ fontSize: fs.meta, color: "var(--muted-foreground)" }}
         >
-          <PriorityBadge priority={t.priority} size={touch ? 12 : 11} />
+          <PriorityBadge priority={t.priority} />
           <span className="shrink-0">{[replyLabel(t), commentLabel(t)].filter(Boolean).join(" · ")}</span>
           {tags.slice(0, 3).map((name) => (
             <span key={name} className="truncate" style={{ color: "var(--primary)", opacity: 0.85 }}>

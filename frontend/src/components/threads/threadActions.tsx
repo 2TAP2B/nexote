@@ -4,7 +4,7 @@ import { CircleCheck, CircleSlash, Pin, PinOff, RotateCcw } from "lucide-react";
 
 import { setThreadMeta, type PostFlags, type Thread } from "@/lib/threads";
 import type { SheetAction } from "../mobile/MobileActionSheet";
-import { PRIORITIES, PRIORITY_LEVELS } from "./priority";
+import { PRIORITIES, PRIORITY_LEVELS, PriorityDot } from "./priority";
 
 // The pin / priority / solved entries for a thread or a thread post, the
 // same in every menu: the thread view's More menu, a thread card's or row's
@@ -26,10 +26,10 @@ export function markSections(marks: Marks, apply: (patch: Partial<PostFlags>) =>
     ],
     [
       ...PRIORITY_LEVELS.map((level): SheetAction => {
-        const { label, color, Icon } = PRIORITIES[level];
+        const { label, color } = PRIORITIES[level];
         return {
-          label: `P${level} · ${label}`,
-          icon: <Icon size={19} style={{ color }} />,
+          label,
+          icon: <PriorityDot priority={level} size={12} />,
           checked: marks.priority === level,
           onClick: () => apply({ priority: marks.priority === level ? 0 : level }),
         };

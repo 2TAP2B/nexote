@@ -36,7 +36,7 @@ import { JumpButton, useScrolledAway } from "./JumpButton";
 import { DraftError, HeaderButton, ImageViewer, MemoToast, SelectCircle, useMemoToast } from "./MemoChrome";
 import { PinnedBar, type PinnedItem } from "./PinnedBar";
 import { commentKey, dayLabel, PostComments } from "./PostComments";
-import { isPriorityLevel, PRIORITIES, PriorityBadge } from "./priority";
+import { isPriorityLevel, PRIORITIES, PriorityBadge, PriorityDot } from "./priority";
 import { markSections, threadMarkSections } from "./threadActions";
 import { errorText, useMemoDraft } from "./useMemoDraft";
 import { useNoteRefs } from "./useNoteRefs";
@@ -133,7 +133,7 @@ function PostMarkIcons({ flags }: { flags: PostFlags }) {
   return (
     <>
       {flags.pinned && <Pin size={12} aria-label="Pinned" className="shrink-0" style={{ color: "var(--mob-accent)" }} />}
-      <PriorityBadge priority={flags.priority} size={10} />
+      <PriorityBadge priority={flags.priority} />
       {flags.done && <CircleCheck size={12} aria-label="Done" className="shrink-0" style={{ color: DONE_GREEN }} />}
     </>
   );
@@ -514,7 +514,7 @@ function ThreadPane({ vaultId, id, variant, onClose }: Props) {
         key,
         text: postSnippet(p.text),
         sub: postWhen(p),
-        icon: <PriorityBadge priority={p.flags.priority} />,
+        icon: <PriorityDot priority={p.flags.priority} size={11} />,
         done: p.flags.done,
         onSelect: () => revealPost(key),
       };
