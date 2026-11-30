@@ -1,44 +1,27 @@
 "use client";
 
-import { isCollectionsVault } from "@/lib/api";
-import { useNotes } from "@/lib/notes-context";
-import { INTERFACE_MODES, type InterfaceMode } from "@/lib/shell";
-import { DropdownSetting, SettingGroup, SettingsPage, ToggleSetting } from "./ui";
+import { useNotes, type StartPage } from "@/lib/notes-context";
+import { DropdownSetting, SettingGroup, SettingsPage } from "./ui";
 
-function isInterfaceMode(v: string): v is InterfaceMode {
-  return v in INTERFACE_MODES;
-}
+const START_PAGES: { value: StartPage; label: string }[] = [
+  { value: "last", label: "Where you left off" },
+  { value: "dashboard", label: "Dashboard" },
+];
+
+const isStartPage = (v: string): v is StartPage => START_PAGES.some((p) => p.value === v);
 
 export function GeneralSettings() {
-  const { vaults, settings, updateSettings } = useNotes();
+  const { settings, updateSettings } = useNotes();
   return (
     <SettingsPage title="General">
       <SettingGroup heading="Start-up">
-        <ToggleSetting
-          name="Open the dashboard"
-          description="Start on the dashboard instead of reopening the notes you had open."
-          checked={settings.openDashboardOnStart}
-          onChange={(v) => updateSettings({ openDashboardOnStart: v })}
-        />
         <DropdownSetting
-          name="Vault"
-          description="The vault that is active when the app starts."
-          value={settings.startVaultId}
-          options={[
-            { value: "", label: "Last used" },
-            ...vaults.filter((v) => !isCollectionsVault(v)).map((v) => ({ value: v.id, label: v.name })),
-          ]}
-          onChange={(v) => updateSettings({ startVaultId: v })}
-        />
-      </SettingGroup>
-      <SettingGroup heading="Interface">
-        <DropdownSetting
-          name="Interface on this device"
-          description="Automatic uses the touch interface on phones, tablets and narrow windows, and the desktop interface with a mouse or trackpad."
-          value={settings.interface}
-          options={Object.entries(INTERFACE_MODES).map(([value, label]) => ({ value, label }))}
+          name="Open on start"
+          description="What the app shows when you open it. Your open tabs stay either way."
+          value={settings.startPage}
+          options={START_PAGES}
           onChange={(v) => {
-            if (isInterfaceMode(v)) updateSettings({ interface: v });
+            if (isStartPage(v)) updateSettings({ startPage: v });
           }}
         />
       </SettingGroup>

@@ -38,7 +38,7 @@ const AI_SETTINGS = [
   "aiTranscribeLanguage",
 ];
 // … and choices pointing at that account's vaults.
-const VAULT_CHOICES = ["startVaultId", "memoNoteVault", "memoNoteFolder", "notepadVault", "notepadFolder"];
+const VAULT_CHOICES = ["memoNoteVault", "memoNoteFolder", "notepadVault", "notepadFolder"];
 
 /** Which of nexote:settings' personal fields go with the account's data:
  *  "keep" none (signing out), "vault-choices" the ones pointing into its

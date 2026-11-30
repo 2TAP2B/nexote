@@ -16,8 +16,37 @@ export type DashSectionId =
   | "tags"
   | "hotkeys";
 
-/** One section in a layout: shown or not, and its compact or detailed look. */
-export type DashSection = { id: DashSectionId; shown: boolean; compact: boolean };
+/** One section in a layout: shown or not, and its compact or detailed look.
+ *  The quick actions section also keeps which buttons it shows. */
+export type DashSection = { id: DashSectionId; shown: boolean; compact: boolean; items?: QuickActionId[] };
+
+export type QuickActionId = "note" | "journal" | "search" | "quick" | "tasks" | "threads" | "collection";
+
+/** The buttons the quick actions section can show, in the order it shows them. */
+export const QUICK_ACTIONS: Record<QuickActionId, { label: string; short: string; editsSpace?: boolean }> = {
+  note: { label: "New note", short: "New note", editsSpace: true },
+  journal: { label: "Today's journal", short: "Today" },
+  search: { label: "Search", short: "Search" },
+  quick: { label: "Quick notes", short: "Quick notes" },
+  tasks: { label: "Todo", short: "Todo" },
+  threads: { label: "Threads", short: "Threads" },
+  collection: { label: "New collection", short: "Collection", editsSpace: true },
+};
+
+const QUICK_ACTION_ORDER = Object.keys(QUICK_ACTIONS).filter((k): k is QuickActionId => k in QUICK_ACTIONS);
+const isQuickActionId = (v: unknown): v is QuickActionId => typeof v === "string" && v in QUICK_ACTIONS;
+
+const DEFAULT_ACTIONS: Record<DashShell, QuickActionId[]> = {
+  desktop: ["note", "journal", "collection"],
+  touch: ["note", "journal", "search"],
+};
+
+/** The quick action buttons of a layout, in registry order (default when never chosen). */
+export function dashActions(layout: DashSection[], shell: DashShell): QuickActionId[] {
+  const items = layout.find((s) => s.id === "actions")?.items;
+  const chosen = items ?? DEFAULT_ACTIONS[shell];
+  return QUICK_ACTION_ORDER.filter((id) => chosen.includes(id));
+}
 
 type SectionInfo = {
   name: string;
@@ -31,7 +60,7 @@ type SectionInfo = {
 };
 
 export const DASH_SECTIONS: Record<DashSectionId, SectionInfo> = {
-  actions: { name: "Quick actions", description: "New note, today's journal and search.", modes: true, column: "main" },
+  actions: { name: "Quick actions", description: "Buttons for the things you do most, like a new note or today's journal.", modes: true, column: "main" },
   recents: { name: "Recently edited", description: "The notes you edited last.", modes: true, column: "main" },
   collections: { name: "Collections", description: "Collections shown on the dashboard.", modes: true, column: "main" },
   calendar: { name: "Calendar", description: "The journal's month; days with a note are marked.", modes: false, column: "side" },
@@ -99,7 +128,8 @@ export function dashLayout(stored: unknown, shell: DashShell): DashSection[] {
   for (const s of stored) {
     if (!isSection(s) || seen.has(s.id) || !fits(s.id)) continue;
     seen.add(s.id);
-    layout.push({ id: s.id, shown: s.shown, compact: s.compact });
+    const items = Array.isArray(s.items) ? s.items.filter(isQuickActionId) : undefined;
+    layout.push(items ? { id: s.id, shown: s.shown, compact: s.compact, items } : { id: s.id, shown: s.shown, compact: s.compact });
   }
   DEFAULTS[shell].forEach((d, i) => {
     if (seen.has(d.id)) return;

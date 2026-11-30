@@ -1,8 +1,18 @@
 "use client";
 
-import { ChevronDown, ChevronUp, RotateCcw } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, RotateCcw } from "lucide-react";
 
-import { DASH_SECTIONS, dashLayout, moveSection, type DashSection, type DashSectionId, type DashShell } from "@/lib/dashboard";
+import {
+  DASH_SECTIONS,
+  dashActions,
+  dashLayout,
+  moveSection,
+  QUICK_ACTIONS,
+  type DashSection,
+  type DashSectionId,
+  type DashShell,
+  type QuickActionId,
+} from "@/lib/dashboard";
 import { useNotes } from "@/lib/notes-context";
 import { Button, cx, IconButton, SettingGroup, SettingsPage, Toggle, useIsMobileSettings } from "./ui";
 
@@ -37,14 +47,22 @@ export function DashboardSettings() {
             const s = layout.find((x) => x.id === id);
             if (!s) return null;
             return (
-              <SectionRow
-                key={id}
-                section={s}
-                first={i === 0}
-                last={i === group.ids.length - 1}
-                onMove={(step) => save(moveSection(layout, id, step, group.ids))}
-                onChange={(patch) => change(id, patch)}
-              />
+              <div key={id}>
+                <SectionRow
+                  section={s}
+                  first={i === 0}
+                  last={i === group.ids.length - 1}
+                  onMove={(step) => save(moveSection(layout, id, step, group.ids))}
+                  onChange={(patch) => change(id, patch)}
+                />
+                {id === "actions" && (
+                  <ActionPicker
+                    chosen={dashActions(layout, shell)}
+                    disabled={!s.shown}
+                    onChange={(items) => change("actions", { items })}
+                  />
+                )}
+              </div>
             );
           })}
         </SettingGroup>
@@ -118,6 +136,45 @@ function SectionRow({
       {modes}
       {moves}
       {toggle}
+    </div>
+  );
+}
+
+/** Which buttons the quick actions section shows (in this fixed order). */
+function ActionPicker({
+  chosen,
+  disabled,
+  onChange,
+}: {
+  chosen: QuickActionId[];
+  disabled: boolean;
+  onChange: (items: QuickActionId[]) => void;
+}) {
+  const mobile = useIsMobileSettings();
+  const ids = Object.keys(QUICK_ACTIONS).filter((k): k is QuickActionId => k in QUICK_ACTIONS);
+  return (
+    <div className={cx("flex flex-wrap gap-1.5 px-4 pb-3", mobile ? "pt-0" : "-mt-1", disabled && "pointer-events-none opacity-50")}>
+      {ids.map((a) => {
+        const on = chosen.includes(a);
+        return (
+          <button
+            key={a}
+            type="button"
+            role="checkbox"
+            aria-checked={on}
+            disabled={disabled}
+            onClick={() => onChange(on ? chosen.filter((x) => x !== a) : [...chosen, a])}
+            className={cx(
+              "flex items-center gap-1 rounded-full border font-medium transition-colors",
+              mobile ? "h-8 px-3 text-[13px]" : "h-6 px-2.5 text-xs",
+              on ? "border-primary/50 bg-primary/10 text-primary" : "border-border text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {on && <Check className={mobile ? "h-3.5 w-3.5" : "h-3 w-3"} />}
+            {QUICK_ACTIONS[a].label}
+          </button>
+        );
+      })}
     </div>
   );
 }

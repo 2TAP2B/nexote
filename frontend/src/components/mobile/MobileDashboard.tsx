@@ -7,21 +7,19 @@ import {
   ChevronDown,
   ChevronRight,
   Library,
-  FilePlus,
   FileText,
   Hash,
   History,
   ListTodo,
   MessagesSquare,
-  Search,
   SlidersHorizontal,
   Star,
 } from "lucide-react";
 
-import { dashLayout, type DashSection } from "@/lib/dashboard";
+import { dashActions, dashLayout, QUICK_ACTIONS, type DashSection } from "@/lib/dashboard";
 import { useNotes } from "@/lib/notes-context";
-import { isThreadMeta, openThread, threadPreview, type Thread } from "@/lib/threads";
-import { useCanEdit } from "@/components/useCanEdit";
+import { isThreadMeta, openThread, replyLabel, threadPreview, type Thread } from "@/lib/threads";
+import { QuickActionIcon, useQuickActions } from "@/components/dashboardActions";
 import { useOpenThreads, useSharedTags } from "@/components/threads/useAllThreads";
 import { isPriorityLevel, PriorityDot } from "@/components/threads/priority";
 import { openCollection } from "@/components/collections/actions";
@@ -35,6 +33,8 @@ type RecentEntry = {
   title: string;
   path: string;
   updatedAt: string;
+  /** Plain-text preview from the note list (detailed rows show it). */
+  snippet?: string;
   vaultId: string;
   source: "vault" | "journal";
 };
@@ -78,11 +78,9 @@ function useSectionState(key: string, defaultOpen = true): [boolean, () => void]
 export default function MobileDashboard({
   onOpenSearch,
   onNewNote,
-  onOpenDaily,
 }: {
   onOpenSearch: () => void;
   onNewNote: () => void;
-  onOpenDaily: () => void;
 }) {
   const {
     bookmarks,
@@ -98,8 +96,6 @@ export default function MobileDashboard({
     toggleTaskItem,
     settings,
   } = useNotes();
-  // Viewers of a shared space can't add notes.
-  const { canEditSpace } = useCanEdit();
   const { collections } = useCollections();
   const collectionItems = useCollectionItems();
   const pinnedCollections = useMemo(
@@ -119,11 +115,11 @@ export default function MobileDashboard({
         // Collection items live in their gallery, not the note lists; threads
         // kept in a vault have their own (Threads view, quick notes).
         if (n.collection || isThreadMeta(n)) continue;
-        items.push({ id: n.id, title: n.title, path: n.path, updatedAt: n.updatedAt, vaultId: v.id, source: "vault" });
+        items.push({ id: n.id, title: n.title, path: n.path, updatedAt: n.updatedAt, snippet: n.snippet, vaultId: v.id, source: "vault" });
       }
     }
     for (const j of journalNotes) {
-      items.push({ id: j.id, title: j.title, path: j.path, updatedAt: j.updatedAt, vaultId: "journal", source: "journal" });
+      items.push({ id: j.id, title: j.title, path: j.path, updatedAt: j.updatedAt, snippet: j.snippet, vaultId: "journal", source: "journal" });
     }
     items.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     return items.slice(0, 10);
@@ -134,7 +130,7 @@ export default function MobileDashboard({
     for (const v of vaults) {
       for (const n of allVaultData[v.id]?.notes ?? []) {
         if (bookmarks.has(n.id)) {
-          items.push({ id: n.id, title: n.title, path: n.path, updatedAt: n.updatedAt, vaultId: v.id, source: "vault" });
+          items.push({ id: n.id, title: n.title, path: n.path, updatedAt: n.updatedAt, snippet: n.snippet, vaultId: v.id, source: "vault" });
         }
       }
     }
@@ -147,7 +143,7 @@ export default function MobileDashboard({
     for (const v of vaults) {
       for (const n of allVaultData[v.id]?.notes ?? []) {
         if (shortcuts.has(n.id)) {
-          items.push({ id: n.id, title: n.title, path: n.path, updatedAt: n.updatedAt, vaultId: v.id, source: "vault" });
+          items.push({ id: n.id, title: n.title, path: n.path, updatedAt: n.updatedAt, snippet: n.snippet, vaultId: v.id, source: "vault" });
         }
       }
     }
@@ -187,7 +183,9 @@ export default function MobileDashboard({
     isPriorityLevel(t.priority) ? <PriorityDot priority={t.priority} size={size - 6} /> : <MessagesSquare size={size} />;
   const [tagsOpen, toggleTags] = useSectionState("tags", true);
 
-  const layout = dashLayout(settings.dashboardTouch, "touch").filter((s) => s.shown);
+  const fullLayout = dashLayout(settings.dashboardTouch, "touch");
+  const layout = fullLayout.filter((s) => s.shown);
+  const actions = useQuickActions(dashActions(fullLayout, "touch"), { onSearch: onOpenSearch, onNewNote });
 
   // Note lists (shortcuts, recents, bookmarks) share their rows: today's
   // two-line NoteRow, or one line per note when compact.
@@ -214,6 +212,7 @@ export default function MobileDashboard({
             icon={icon(entry, 18)}
             title={entry.title || "Untitled"}
             subtitle={subtitle(entry)}
+            detail={entry.snippet}
             time={formatRelative(entry.updatedAt)}
             onClick={() => openItem(entry)}
           />
@@ -224,20 +223,22 @@ export default function MobileDashboard({
 
   const renderSection = ({ id, compact }: DashSection): React.ReactNode => {
     switch (id) {
-      case "actions":
-        return compact ? (
-          <div className={canEditSpace ? "grid grid-cols-3 gap-2" : "grid grid-cols-2 gap-2"}>
-            {canEditSpace && <SlimAction icon={<FilePlus size={18} />} label="New note" onClick={onNewNote} />}
-            <SlimAction icon={<CalendarDays size={18} />} label="Today" onClick={onOpenDaily} />
-            <SlimAction icon={<Search size={18} />} label="Search" onClick={onOpenSearch} />
-          </div>
-        ) : (
-          <div className={canEditSpace ? "grid grid-cols-3 gap-2" : "grid grid-cols-2 gap-2"}>
-            {canEditSpace && <QuickAction icon={<FilePlus size={22} />} label="New note" onClick={onNewNote} />}
-            <QuickAction icon={<CalendarDays size={22} />} label="Today" onClick={onOpenDaily} />
-            <QuickAction icon={<Search size={22} />} label="Search" onClick={onOpenSearch} />
+      case "actions": {
+        if (actions.length === 0) return null;
+        // Three per row; two buttons share a row, one fills it.
+        const cols = actions.length === 1 ? "grid-cols-1" : actions.length === 2 || actions.length === 4 ? "grid-cols-2" : "grid-cols-3";
+        return (
+          <div className={`grid gap-2 ${cols}`}>
+            {actions.map(({ id: a, run }) =>
+              compact ? (
+                <SlimAction key={a} icon={<QuickActionIcon id={a} size={18} />} label={QUICK_ACTIONS[a].short} onClick={run} />
+              ) : (
+                <QuickAction key={a} icon={<QuickActionIcon id={a} size={22} />} label={QUICK_ACTIONS[a].short} onClick={run} />
+              ),
+            )}
           </div>
         );
+      }
 
       case "shortcuts":
         if (shortcutNotes.length === 0) return null;
@@ -481,7 +482,8 @@ export default function MobileDashboard({
                     key={`${t.vaultId}-${t.id}`}
                     icon={threadIcon(t, 18)}
                     title={t.title || "Untitled"}
-                    subtitle={threadPreview(t)}
+                    subtitle={replyLabel(t)}
+                    detail={threadPreview(t)}
                     time={formatRelative(activity.replace(" ", "T"))}
                     onClick={() => openThread(t)}
                   />
@@ -656,16 +658,20 @@ function SectionHeading({
   );
 }
 
+// The detailed look of a note row: the title, a two-line preview of the
+// note's text and its folder (the compact look is the title alone).
 function NoteRow({
   icon,
   title,
   subtitle,
+  detail,
   time,
   onClick,
 }: {
   icon: React.ReactNode;
   title: string;
   subtitle: string;
+  detail?: string;
   time: string;
   onClick: () => void;
 }) {
@@ -673,7 +679,7 @@ function NoteRow({
     <button
       type="button"
       onClick={onClick}
-      className="flex min-h-[52px] items-center gap-3 rounded-xl px-2 py-1.5 text-left transition-[transform,background] active:scale-[0.98] active:bg-white/5"
+      className="flex min-h-[52px] items-start gap-3 rounded-xl px-2 py-2 text-left transition-[transform,background] active:scale-[0.98] active:bg-white/5"
     >
       <span
         className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
@@ -681,15 +687,20 @@ function NoteRow({
       >
         {icon}
       </span>
-      <span className="flex min-w-0 flex-1 flex-col">
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="truncate text-[15px] font-medium" style={{ color: "var(--mob-text)" }}>
           {title}
         </span>
+        {detail && (
+          <span className="line-clamp-2 text-[13px] leading-snug" style={{ color: "var(--mob-text)", opacity: 0.7 }}>
+            {detail}
+          </span>
+        )}
         <span className="truncate text-xs" style={{ color: "var(--mob-muted)" }}>
           {subtitle}
         </span>
       </span>
-      <span className="shrink-0 text-xs tabular-nums" style={{ color: "var(--mob-muted)" }}>
+      <span className="mt-1 shrink-0 text-xs tabular-nums" style={{ color: "var(--mob-muted)" }}>
         {time}
       </span>
     </button>

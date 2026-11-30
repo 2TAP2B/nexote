@@ -180,11 +180,20 @@ The dashboard is the pinned first tab: a greeting with counts, the search bar an
 **Settings › Dashboard** arranges them (also reachable with **Customize dashboard** at the end of the dashboard):
 
 - The switch shows or hides a section.
+- **Quick actions** lists the buttons it can show: New note, Today's journal, Search, Quick notes, Todo, Threads and New collection. Tick the ones you want; they keep that order (viewers of a shared space don't get New note and New collection).
 - The arrows move it up or down. On the desktop, quick actions, recently edited notes and collections sit in the wide main column and the other sections in the side column; the arrows move a section within its column.
-- Sections that have two looks offer **Detailed** and **Compact**: compact quick actions are a slim row of buttons, compact note lists show one line per note (detailed ones add the folder or a preview), compact collections are small chips instead of tiles with covers, compact tasks leave out the note's name, and compact tags fit on one line that scrolls sideways.
+- Sections that have two looks offer **Detailed** and **Compact**:
+  - Quick actions: large tiles, or a slim row of buttons.
+  - Note lists (recently edited, shortcuts, bookmarks): detailed rows add the start of the note's text (on the phone also its folder; the desktop's recently edited shows cards), compact rows only the title.
+  - Collections: tiles with covers, or small chips.
+  - Todo: the task with its note's name, or the task alone.
+  - Threads: the title with the latest post (and the number of replies on the phone), or the title alone.
+  - Tags: every tag with its count, wrapped; or one line without counts that scrolls sideways.
 - **Reset to default** brings back the original layout.
 
 The desktop and the phone dashboards have separate layouts, each kept on the device. The phone adds the calendar as an option (off at first).
+
+**Settings › General › Open on start** decides what the app shows when you open it: **Where you left off** (your tabs and the note you had in front, in the vault you used last) or **Dashboard** (every start, with your tabs still open behind it). Reloading the page keeps the note you are on either way.
 
 ## Navigation
 

@@ -7,7 +7,7 @@ Which interface opens is decided when the app starts, per device:
 - **Touch interface:** a touch screen without a mouse or trackpad (phones, tablets including the iPad), or a browser window narrower than 768 pixels.
 - **Desktop interface:** everything else, for example a laptop, or a tablet with a trackpad attached.
 
-**Settings › General › Interface on this device** overrides this with *Touch* or *Desktop*; the app reloads into the chosen interface. Links to notes (`/note/…`, `/journal/…`) open in either interface. Old links starting with `/m` still work and lead to the same page.
+The choice is automatic and made once when the app starts (a window that gets narrower or wider keeps its interface until the next start). Links to notes (`/note/…`, `/journal/…`) open in either interface. Old links starting with `/m` still work and lead to the same page.
 
 | Dashboard | Note | Quick notes | Menu |
 | --- | --- | --- | --- |
@@ -91,7 +91,7 @@ The app watches the visual viewport to detect the on-screen keyboard. While it i
 
 ## Dashboard
 
-The mobile dashboard has collapsible sections: quick actions (New note, Today, Search), Shortcuts, Continue where you left off (the ten most recently edited notes), pinned Collections, Bookmarks, Todo (open tasks, which can be ticked off), Threads (open threads, pinned and most urgent first), Tags and, if you turn it on, the journal calendar. **Settings › Dashboard** (or **Customize dashboard** at its end) shows or hides each section, changes their order and switches between a detailed and a compact look; see [Dashboard](./editor#dashboard). The phone's layout is separate from the desktop's.
+The mobile dashboard has collapsible sections: quick actions (New note, Today and Search at first; pick others such as Quick notes, Todo or Threads in Settings), Shortcuts, Continue where you left off (the ten most recently edited notes), pinned Collections, Bookmarks, Todo (open tasks, which can be ticked off), Threads (open threads, pinned and most urgent first), Tags and, if you turn it on, the journal calendar. **Settings › Dashboard** (or **Customize dashboard** at its end) shows or hides each section, picks the quick action buttons, changes their order and switches between a detailed and a compact look; see [Dashboard](./editor#dashboard). The phone's layout is separate from the desktop's.
 
 ## Installing
 

@@ -44,7 +44,7 @@ import { refreshAndroidTheme, startAndroidBridge, useAndroidShareCount } from "@
 import { api } from "@/lib/api";
 import { isAndroidApp } from "@/lib/app-info";
 import { DASHBOARD_ID, NotesProvider, useNotes, type TreeSort } from "@/lib/notes-context";
-import { pickShell, savedInterfaceMode, type Shell } from "@/lib/shell";
+import { pickShell, type Shell } from "@/lib/shell";
 import { OPEN_THREAD_EVENT } from "@/lib/threads";
 
 type MainView =
@@ -53,15 +53,15 @@ type MainView =
   | { kind: "collection"; id: string };
 
 // One address for every device: the touch interface (phones, tablets, narrow
-// windows) or the desktop one, chosen once when the app starts (Settings ›
-// General › Interface). Not switched on resize or rotation, which would
-// remount the editor mid-typing. The server renders neither (the choice
-// needs the device), so nothing mismatches on hydration.
+// windows) or the desktop one, picked automatically once when the app starts.
+// Not switched on resize or rotation, which would remount the editor
+// mid-typing. The server renders neither (the choice needs the device), so
+// nothing mismatches on hydration.
 const startShell = { current: null as Shell | null };
 function useStartShell(): Shell | null {
   return useSyncExternalStore(
     () => () => {},
-    () => (startShell.current ??= pickShell(savedInterfaceMode())),
+    () => (startShell.current ??= pickShell()),
     () => null,
   );
 }
@@ -77,24 +77,11 @@ export default function Page() {
   return (
     <AuthGate>
       <NotesProvider>
-        <ShellSwitch shell={shell} />
         {shell === "touch" ? <MobileApp /> : <AppShell />}
         {isAndroidApp && <AndroidShareOpener />}
       </NotesProvider>
     </AuthGate>
   );
-}
-
-// Settings › General › Interface changed to a mode that picks the other
-// shell: reload into it. Reads the saved value, not settings.interface:
-// NotesProvider starts with the defaults before it loads the saved settings,
-// and that first "auto" must not count as a change.
-function ShellSwitch({ shell }: { shell: Shell }) {
-  const { settings } = useNotes();
-  useEffect(() => {
-    if (pickShell(savedInterfaceMode()) !== shell) window.location.reload();
-  }, [settings.interface, shell]);
-  return null;
 }
 
 // Android app: opens quick notes for every share from another app (the

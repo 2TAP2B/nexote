@@ -5,13 +5,11 @@ import {
   CalendarDays,
   ChevronDown,
   Database,
-  FilePlus,
   FileText,
   FolderPlus,
   Hash,
   History,
   Keyboard,
-  LayoutGrid,
   ListTodo,
   MessagesSquare,
   Search,
@@ -20,7 +18,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
-import { DASH_SECTIONS, dashLayout, type DashSection } from "@/lib/dashboard";
+import { DASH_SECTIONS, dashActions, dashLayout, QUICK_ACTIONS, type DashSection, type QuickActionId } from "@/lib/dashboard";
 import { useNotes } from "@/lib/notes-context";
 import { isThreadMeta, openThread, threadPreview } from "@/lib/threads";
 import { useCanEdit } from "@/components/useCanEdit";
@@ -32,6 +30,10 @@ import { useCollectionItems } from "./collections/items";
 import { useCollections } from "./collections/useCollections";
 import JournalCalendar from "./JournalCalendar";
 import type { SidebarView } from "./Ribbon";
+import { QuickActionIcon, useQuickActions } from "./dashboardActions";
+
+// Keyboard shortcuts shown next to a quick action on very wide screens.
+const ACTION_HINTS: Partial<Record<QuickActionId, string>> = { note: "Ctrl Shift N", journal: "Ctrl D", search: "Ctrl P" };
 
 function formatRelative(iso: string): string {
   const d = new Date(iso).getTime();
@@ -88,7 +90,6 @@ const selectView = (view: SidebarView) =>
 export default function WelcomeDashboard({ onOpenPalette }: { onOpenPalette?: () => void }) {
   const {
     openNoteInVault,
-    create,
     openDaily,
     bookmarks,
     shortcuts,
@@ -182,7 +183,9 @@ export default function WelcomeDashboard({ onOpenPalette }: { onOpenPalette?: ()
   const [tagsOpen, toggleTags] = useSectionState("tags", true);
   const [keysOpen, toggleKeys] = useSectionState("hotkeys", false);
 
-  const layout = dashLayout(settings.dashboardDesktop, "desktop").filter((s) => s.shown);
+  const fullLayout = dashLayout(settings.dashboardDesktop, "desktop");
+  const layout = fullLayout.filter((s) => s.shown);
+  const actions = useQuickActions(dashActions(fullLayout, "desktop"), { onSearch: openPalette });
   const main = layout.filter((s) => DASH_SECTIONS[s.id].column === "main");
   const side = layout.filter((s) => DASH_SECTIONS[s.id].column === "side");
 
@@ -197,32 +200,28 @@ export default function WelcomeDashboard({ onOpenPalette }: { onOpenPalette?: ()
   const renderSection = ({ id, compact }: DashSection): React.ReactNode => {
     switch (id) {
       case "actions": {
-        const actions = [
-          canEditSpace && { key: "note", icon: FilePlus, label: "New note", hint: "Ctrl Shift N", onClick: () => void create() },
-          { key: "journal", icon: CalendarDays, label: "Today's journal", hint: "Ctrl D", onClick: () => void openDaily() },
-          canEditSpace && { key: "collection", icon: LayoutGrid, label: "New collection", hint: undefined, onClick: newCollection },
-        ].filter((a) => a !== false);
+        if (actions.length === 0) return null;
         if (compact) {
           return (
             <div key={id} className="flex flex-wrap gap-2">
-              {actions.map(({ key, icon: Icon, label, onClick }) => (
+              {actions.map(({ id: a, run }) => (
                 <button
-                  key={key}
+                  key={a}
                   type="button"
-                  onClick={onClick}
+                  onClick={run}
                   className="flex h-9 items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 text-sm font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-muted"
                 >
-                  <Icon size={14} className="text-primary" />
-                  {label}
+                  <span className="text-primary"><QuickActionIcon id={a} size={14} /></span>
+                  {QUICK_ACTIONS[a].label}
                 </button>
               ))}
             </div>
           );
         }
         return (
-          <div key={id} className={canEditSpace ? "grid grid-cols-1 gap-3 sm:grid-cols-3" : "grid grid-cols-1 gap-3"}>
-            {actions.map(({ key, icon: Icon, label, hint, onClick }) => (
-              <QuickAction key={key} icon={<Icon className="h-4 w-4" />} label={label} hint={hint} onClick={onClick} />
+          <div key={id} className={`grid grid-cols-1 gap-3 ${actions.length === 1 ? "" : actions.length === 2 || actions.length === 4 ? "sm:grid-cols-2" : "sm:grid-cols-3"}`}>
+            {actions.map(({ id: a, run }) => (
+              <QuickAction key={a} icon={<QuickActionIcon id={a} size={16} />} label={QUICK_ACTIONS[a].label} hint={ACTION_HINTS[a]} onClick={run} />
             ))}
           </div>
         );

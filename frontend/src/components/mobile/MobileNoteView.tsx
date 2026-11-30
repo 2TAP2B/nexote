@@ -44,7 +44,6 @@ type Props = {
   onSearch: () => void;
   onNewNote: () => void;
   onOpenSettings: () => void;
-  openDaily: () => Promise<void>;
   onCloseCollectionItem?: () => void;
   /** Collection items: "Version history" in the item menu. */
   onOpenHistory?: () => void;
@@ -58,7 +57,6 @@ export default function MobileNoteView({
   onSearch,
   onNewNote,
   onOpenSettings,
-  openDaily,
   onCloseCollectionItem,
   onOpenHistory,
 }: Props) {
@@ -305,7 +303,6 @@ export default function MobileNoteView({
           <MobileDashboard
             onOpenSearch={onSearch}
             onNewNote={onNewNote}
-            onOpenDaily={() => void openDaily()}
           />
       </div>
 

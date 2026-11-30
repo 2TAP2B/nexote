@@ -22,7 +22,6 @@ import { OPEN_WIKILINK_EVENT } from "@/lib/editor-events";
 import { NOTE_CHANGE_EVENT, TREE_CHANGE_EVENT } from "@/lib/threads";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { isAndroidApp } from "@/lib/app-info";
-import type { InterfaceMode } from "@/lib/shell";
 
 // Settings that must be one per account (the Notepad has to be the same
 // note on every device), kept server-side and applied over the local ones.
@@ -37,6 +36,8 @@ let lastBodyPrecache = 0;
 
 /** Note order in the tree: name (A–Z), last edited, or created (newest first). */
 export type TreeSort = "name" | "modified" | "created";
+/** Settings › General › Start-up: where you left off, or the dashboard. */
+export type StartPage = "last" | "dashboard";
 
 export type AppSettings = {
   // New-note title; date/time codes are filled in by formatTitle. Empty
@@ -55,9 +56,9 @@ export type AppSettings = {
   aiTranscribeApiKey: string;
   // Spoken language as an ISO-639-1 code ("de"); "" lets the model detect it.
   aiTranscribeLanguage: string;
-  // General — start-up behaviour
-  openDashboardOnStart: boolean;
-  startVaultId: string; // "" = last active vault
+  // General — what the app shows when it starts: where you left off (open
+  // tabs, active note, its vault) or the dashboard.
+  startPage: StartPage;
   // Editor
   editorFontFamily: string; // "" = default theme font
   // New note title in its own heading (## title). Off shows a plain
@@ -92,8 +93,6 @@ export type AppSettings = {
   // (formatTitle codes; empty: Today/Yesterday and the locale's date).
   // The note titles stay YYYY-MM-DD so the days keep matching.
   dailyDateFormat: string;
-  // Touch or desktop interface on this device (Settings › General).
-  interface: InterfaceMode;
   // Callouts ("> [!info]") and ==highlights== styled and offered in the
   // toolbars (Settings › Editor). Off: shown as plain markdown; files are
   // the same either way.
@@ -116,8 +115,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   aiTranscribeBaseUrl: "",
   aiTranscribeApiKey: "",
   aiTranscribeLanguage: "",
-  openDashboardOnStart: false,
-  startVaultId: "",
+  startPage: "last",
   editorFontFamily: "",
   headingOnNewNote: true,
   readableLineLength: false,
@@ -135,7 +133,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   dashboardTouch: null,
   dateFormat: "YYYY-MM-DD",
   dailyDateFormat: "",
-  interface: "auto",
   calloutsAndHighlights: true,
   formattingToolbar: true,
   treeSort: "name",
@@ -255,19 +252,28 @@ function appendOpenTab(tabs: string[], id: string): string[] {
     : [...tabs, id];
 }
 
-// The persisted tab strip (dashboard first), or null when there is none or
-// "Show dashboard at start-up" is on. Reads settings straight from storage:
-// it runs on mount, before the settings state has been loaded.
+// The persisted tab strip (dashboard first), or null when there is none.
 function readStoredTabs(): string[] | null {
   try {
-    const settings = JSON.parse(localStorage.getItem("nexote:settings") ?? "{}") as Partial<AppSettings>;
-    if (settings.openDashboardOnStart) return null;
     const parsed: unknown = JSON.parse(localStorage.getItem("nexote:open-tabs") ?? "null");
     if (!Array.isArray(parsed)) return null;
     const ids = parsed.filter((t): t is string => typeof t === "string");
     return ids.includes(DASHBOARD_ID) ? ids : [DASHBOARD_ID, ...ids];
   } catch {
     return null;
+  }
+}
+
+// Whether the app starts on the dashboard. Read straight from storage: it's
+// needed on mount, before the settings state has been loaded.
+function startsOnDashboard(): boolean {
+  try {
+    const s: unknown = JSON.parse(localStorage.getItem("nexote:settings") ?? "{}");
+    if (typeof s !== "object" || s === null) return false;
+    if ("startPage" in s) return s.startPage === "dashboard";
+    return "openDashboardOnStart" in s && s.openDashboardOnStart === true;
+  } catch {
+    return false;
   }
 }
 
@@ -477,9 +483,13 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
         ) as Partial<AppSettings>;
         // The dashboard's on/off switches of earlier versions become layouts.
         const legacy = "dashboardDesktop" in parsed || "dashboardTouch" in parsed ? null : migrateLegacyDashboard(parsed);
+        // "Open the dashboard" of earlier versions becomes the start page.
+        const startPage: Partial<AppSettings> =
+          !("startPage" in parsed) && parsed.openDashboardOnStart === true ? { startPage: "dashboard" } : {};
         setSettings({
           ...DEFAULT_SETTINGS,
           ...known,
+          ...startPage,
           ...(legacy ? { dashboardDesktop: legacy.desktop, dashboardTouch: legacy.touch } : {}),
         });
       }
@@ -614,10 +624,11 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
       }
       const storedActive = localStorage.getItem("nexote:active-id");
       // Trust the persisted tabs (they were saved with valid membership).
-      // Body loads below skip failures.
+      // Body loads below skip failures. Starting on the dashboard keeps the
+      // tabs and shows the dashboard in front of them.
       setOpenTabs(validTabs);
       const activeToRestore =
-        storedActive && validTabs.includes(storedActive)
+        !startsOnDashboard() && storedActive && validTabs.includes(storedActive)
           ? storedActive
           : DASHBOARD_ID;
       setActiveId(activeToRestore);
@@ -710,11 +721,7 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
         // Never restore the system Collections vault as the active vault —
         // it is hidden from the tree, so a stale stored id would leave the
         // app focused on a vault with no visible section.
-        const startVault = settingsRef.current.startVaultId;
         const pick =
-          (startVault
-            ? inSpace.find((v) => v.id === startVault && !isCollectionsVault(v))?.id
-            : undefined) ??
           inSpace.find((v) => v.id === stored && !isCollectionsVault(v))?.id ??
           inSpace.find((v) => !isCollectionsVault(v))?.id ??
           inSpace[0]?.id ??
@@ -742,7 +749,16 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
   // localStorage restore. Also listen for popstate (browser back/forward).
   const urlNavRef = useRef(false);
   useEffect(() => {
-    const fromUrl = parseNoteUrl(window.location.pathname);
+    let fromUrl = parseNoteUrl(window.location.pathname);
+    // Starting on the dashboard: an app that reopens at the note it showed
+    // last (an installed web app's last URL, the Android app after Android
+    // closed it in the background) is a start, not a link, so it lands on
+    // the dashboard. A reload, or a link to another note, still opens it.
+    const reload = performance.getEntriesByType("navigation").some((e) => "type" in e && e.type === "reload");
+    if (fromUrl?.noteId && !reload && startsOnDashboard() && fromUrl.noteId === localStorage.getItem("nexote:active-id")) {
+      window.history.replaceState(null, "", "/");
+      fromUrl = null;
+    }
     if (fromUrl && fromUrl.kind === "note" && fromUrl.vaultId && fromUrl.noteId) {
       urlNavRef.current = true;
       // Switch to the URL's vault, then open the note once the vault is ready.
@@ -1154,12 +1170,10 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore
     }
-    // This device's own choice follows a re-key or falls back to the default.
-    // The account's (Notepad, memo notes) are never written from here: they
-    // reach every device, and the engine re-keys them itself — read them
-    // again instead.
+    // The account's settings (Notepad, memo notes) are never written from
+    // here: they reach every device, and the engine re-keys them itself —
+    // read them again instead.
     const s = settingsRef.current;
-    if (goneVaults.has(s.startVaultId)) updateSettings({ startVaultId: rekeyed.vaults.get(s.startVaultId) ?? "" });
     if (goneVaults.has(s.notepadVault) || goneVaults.has(s.memoNoteVault)) void pullPrefs(false).catch(() => {});
     // Applied now; the rest of a re-key (if any) waits for its own refresh.
     for (const g of goneSpaces) rekeyed.spaces.delete(g.id);

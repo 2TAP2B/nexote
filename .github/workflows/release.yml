@@ -1,6 +1,7 @@
-# Pushing a v* tag creates its release, with the commits since the previous
-# v* tag as release notes. Pushes to main alone release nothing: each change
-# request becomes a minor release (v0.6.0), bugfixes a patch (v0.6.1).
+# Pushing a v* tag creates its release. The notes are the annotated tag's
+# message (a detailed, user-facing description of every change), followed by
+# the commits since the previous v* tag. Pushes to main alone release nothing:
+# each change request becomes a minor release (v0.6.0), bugfixes a patch (v0.6.1).
 #
 # The Docker image and the Android APK are built in the same workflow:
 # releases created with the workflow's GITHUB_TOKEN don't trigger other
@@ -49,8 +50,17 @@ jobs:
             exit 0
           fi
           range="${PREVIOUS:+$PREVIOUS..}HEAD"
+          # actions/checkout may store the tag without its annotation: fetch
+          # the tag object itself to read the message.
+          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+          # The message without its first line (the tag's title).
+          details=$(git for-each-ref --format='%(contents)' "refs/tags/$TAG" | sed '1d' | sed '/-----BEGIN PGP SIGNATURE-----/,$d')
           {
-            echo "## Changes"
+            if [ -n "$(printf '%s' "$details" | tr -d '[:space:]')" ]; then
+              printf '%s\n' "$details"
+              echo
+            fi
+            echo "## Commits"
             echo
             git log --no-merges --format='- %s (%h)' "$range"
             echo

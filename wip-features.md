@@ -107,10 +107,10 @@ disappear from storage.
    the current file / a chosen folder. Today `create` in `NotesProvider.tsx`
    always uses the current note's folder. Add the choice plus a folder picker
    (e.g. an "Inbox" folder).
-3. **Start-up page.** Obsidian 1.11: Files & links › Default file to open. Today
-   there is only the "Open the dashboard" toggle (`openDashboardOnStart`, read
-   in `readStoredTabs`). Replace it with a dropdown: last open notes /
-   dashboard / today's journal note.
+3. ~~**Start-up page.**~~ Done (v0.28): Settings › General › Open on start =
+   where you left off / dashboard (`settings.startPage`); the start vault
+   option and the interface override were removed (vault = last used,
+   interface = automatic). Today's journal as a start page is still open.
 4. **Journal settings.** Obsidian Daily notes: date format, folder, template,
    open on start-up. Today journal notes are fixed `YYYY-MM-DD.md` files in
    `$NEXOTE_HOME/journal/` with no options.
