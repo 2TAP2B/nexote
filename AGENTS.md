@@ -241,8 +241,10 @@ saying what changed, why (the bug or wish behind it), how to use it and where
 it lives (e.g. Settings › Dashboard), plus a `## Fixes` section for bugfixes
 and `## Upgrade notes` for anything a user must know (removed settings,
 migrations, new defaults). Write the message to a file and tag with
-`git tag -a vX.Y.Z -F notes.md`; the first line is the title (`vX.Y.Z: short
-summary`), dropped from the notes.
+`git tag -a --cleanup=verbatim -F notes.md vX.Y.Z` (without
+`--cleanup=verbatim` git drops every line starting with `#`, i.e. all
+headings); the first line is the title (`vX.Y.Z: short summary`), dropped
+from the notes.
 
 ## Roadmap
 Current backlog (trash, new-note location, templates, wikilinks, editor
