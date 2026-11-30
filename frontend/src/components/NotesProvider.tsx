@@ -1665,6 +1665,12 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
     void refreshJournal();
   }, [refreshJournal]);
 
+  // Delete confirmations name the trash retention (api.trashNotice): load
+  // the server's setting once. Offline or an old backend: the default stays.
+  useEffect(() => {
+    void api.getTrashSettings().catch(() => {});
+  }, []);
+
   // [[Link]] chips in the editor open the note with that title: the active
   // space first, then any space, then the journal. A missing note is created
   // next to the current one (like Obsidian). "[[Note#Heading]]" opens Note.

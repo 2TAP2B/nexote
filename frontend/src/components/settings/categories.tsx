@@ -13,6 +13,7 @@ import {
   SlidersHorizontal,
   Smartphone,
   UserRound,
+  Trash2,
   Users,
   Zap,
   type LucideIcon,
@@ -35,6 +36,7 @@ import { ServerSettings } from "./ServerSettings";
 import { ShortcutSettings } from "./ShortcutSettings";
 import { StorageSettings } from "./StorageSettings";
 import { SyncSettings } from "./SyncSettings";
+import { TrashSettings } from "./TrashSettings";
 import { UsersSettings } from "./UsersSettings";
 import { VaultSettings } from "./VaultSettings";
 
@@ -54,6 +56,7 @@ export type SettingsCategoryId =
   | "editor"
   | "appearance"
   | "vaults"
+  | "trash"
   | "features"
   | "dashboard"
   | "shortcuts"
@@ -105,6 +108,7 @@ const SETTINGS_NAV: SettingsNav = [
       { id: "editor", label: "Editor", icon: PenLine, Section: EditorSettings },
       { id: "appearance", label: "Appearance", icon: Palette, Section: AppearanceSettings },
       { id: "vaults", label: "Vaults", icon: FolderPlus, Section: VaultSettings },
+      { id: "trash", label: "Trash", icon: Trash2, Section: TrashSettings },
       { id: "features", label: "Features", icon: SlidersHorizontal, Section: FeatureSettings },
       { id: "dashboard", label: "Dashboard", icon: LayoutDashboard, Section: DashboardSettings },
       { id: "shortcuts", label: "Shortcuts", icon: Keyboard, Section: ShortcutSettings, desktopOnly: true },

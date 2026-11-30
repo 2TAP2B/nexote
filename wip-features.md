@@ -99,12 +99,10 @@ disappear from storage.
 
 ## Backlog: Obsidian essentials
 
-1. **Trash instead of permanent delete.** Obsidian: Files & links › Deleted
-   files (system trash / `.trash` folder / permanently) and "Confirm file
-   deletion". Today `Store.Delete` calls `os.Remove` and `Store.DeleteFolder`
-   calls `os.RemoveAll` (`backend/notes/store.go`): a deleted note or folder is
-   gone for good. Move to `<vault>/.trash/` instead, add a view to restore or
-   empty it, and the two settings.
+1. ~~**Trash instead of permanent delete.**~~ Done (v0.27): deletes move notes
+   to `<store>/.trash/`; Settings › Trash restores or empties it; a server-wide
+   retention (default 30 days, `$NEXOTE_HOME/trash.json`) purges old entries.
+   Obsidian's "Confirm file deletion" stays always on.
 2. **Default location for new notes.** Obsidian: vault root / same folder as
    the current file / a chosen folder. Today `create` in `NotesProvider.tsx`
    always uses the current note's folder. Add the choice plus a folder picker

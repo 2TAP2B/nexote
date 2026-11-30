@@ -46,7 +46,6 @@ Nexote stores everything under one data directory (`NEXOTE_HOME`, by default `~/
 
 The following are not implemented yet and are tracked as planned work:
 
-- A trash folder instead of permanent deletion.
 - Updating `[[links]]` when a note is renamed, and a backlinks pane.
 - Note templates and journal settings (date format, folder, template).
 - A choice of default location for new notes.

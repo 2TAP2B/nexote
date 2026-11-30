@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/url"
 	"path/filepath"
+	"time"
 
 	"nexote/accounts"
 	"nexote/api"
@@ -96,6 +97,10 @@ func Open(home string, origin *url.URL, opts Options) (*api.Handler, error) {
 	// Name every note file after its title. Migrates the legacy "<id>.md"
 	// layout once; afterwards it only fixes names changed outside the app.
 	normalizeNoteFileNames(registry, home)
+
+	// Delete notes that have been in the trash longer than the retention
+	// setting: now (in the background) and then hourly.
+	h.StartTrashCleanup(time.Hour)
 	return h, nil
 }
 

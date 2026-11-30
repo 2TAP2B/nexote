@@ -47,7 +47,7 @@ func (s *Store) SyncSnapshot() (SyncSnapshot, error) {
 			if rel == "." || rel == "" {
 				return nil
 			}
-			if d.Name() == historyDirName {
+			if isInternalDir(d.Name()) {
 				return filepath.SkipDir
 			}
 			snap.Folders = append(snap.Folders, rel)
@@ -229,10 +229,10 @@ func (s *Store) DeleteIf(id string, check func(current Document) error) error {
 			return err
 		}
 	}
-	// Nexote has no trash: the last version goes to the note's history, so
-	// a deletion that came through sync can still be undone there.
+	// The note goes to the trash, and its last version to the note's history
+	// too, so a deletion that came through sync can still be undone.
 	_, _ = s.snapshotHistory(current)
-	if err := os.Remove(p); err != nil {
+	if err := s.trashFile(p, current, id, nil); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil
 		}

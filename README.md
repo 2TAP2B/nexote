@@ -53,8 +53,10 @@ More screenshots, including the phone app, are in the [documentation](https://2t
 - Note picker on `@` or `[[`, slash menu, and a date insert with a configurable format.
 - Block selection mode to copy, cut or delete whole blocks on touchscreens.
 - Inline `#tags`, `- [ ]` tasks collected across vaults, and a full history of every note with restore.
+- Trash: deleted notes can be restored for 30 days (configurable), then they are removed for good.
 - Daily journal, command palette with full-text search, tabs, bookmarks, table of contents, color schemes.
-- Note tree with card view (previews), sort by name, last edited or created, note counts, and a tree that follows the open note.
+- Customizable dashboard: quick actions, recent notes, collections, calendar, shortcuts, bookmarks, tasks, open threads, tags.
+- Note tree with card view (previews), sort by name, last edited or created, note counts, a **+** on every vault and folder for a new note right there, and a tree that follows the open note.
 
 **Mobile and tablet app**
 - Touch interface for phones and tablets at the same address as the desktop one, chosen per device (switchable in Settings › General).
@@ -65,7 +67,7 @@ More screenshots, including the phone app, are in the [documentation](https://2t
 **Quick notes**
 - Messenger-style Notepad for short memos, with images and `@` note links.
 - Select memos to edit, copy, delete (with undo), turn them into a note or add them to a thread.
-- Swipe a memo left to turn it into a thread: replies over days, comments, `#tags`, priorities, pins, solved threads and done posts (with a switch to hide them), and a Threads view on desktop and phone.
+- Swipe a memo left to turn it into a thread: replies over days, comments, `#tags`, priorities, pins, solved threads and done posts (with a switch to hide them), posts sorted by time or by priority, and a Threads view on desktop and phone.
 - Voice memos, transcribed by your own speech-to-text server (speaches, whisper.cpp) or your OpenAI-compatible endpoint.
 - The Notepad is private by default or lives in a vault of your choice.
 
@@ -88,7 +90,13 @@ More screenshots, including the phone app, are in the [documentation](https://2t
 - Any OpenAI-compatible endpoint: rewrite, change tone, translate, custom prompts, note titles.
 - Requests go through the backend; the connection is configured per device.
 
-## Quick start
+## Install the Android app
+
+<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22app.nexote%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2F2TAP2B%2Fnexote%22%2C%22author%22%3A%222TAP2B%22%2C%22name%22%3A%22Nexote%22%7D"><img src="docs/public/badge-obtainium.png" alt="Get it on Obtainium" height="48"></a>
+
+The app is not in the Play Store. Install [Obtainium](https://github.com/ImranR98/Obtainium) on your phone and open the badge above there: Nexote is added in one tap, and Obtainium offers every new release as an update. By hand in Obtainium: **Add app** › `https://github.com/2TAP2B/nexote`. Or download `nexote-<version>.apk` from the [latest release](https://github.com/2TAP2B/nexote/releases/latest). Android 8 or later; every release is signed with the same key. The app works on its own; pairing it with a server is optional ([Android app docs](https://2tap2b.github.io/nexote/features/android-app)).
+
+## Quick start (server)
 
 Nexote ships as one container image for `linux/amd64` and `linux/arm64`: `ghcr.io/2tap2b/nexote`.
 

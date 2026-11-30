@@ -45,7 +45,7 @@ The sidebar's Collections view lists every collection that isn't hidden, with it
 | Edit collection | Opens the collection form. |
 | Show on dashboard / Remove from dashboard | Adds the collection to the dashboard's Collections section, or removes it. |
 | Hide collection | Hides the collection everywhere. **Settings › Vaults › Collections** shows it again; its items stay on disk. |
-| Delete collection | Deletes the collection together with all its items, after a confirmation. Not offered for the built-in collections. |
+| Delete collection | Deletes the collection after a confirmation; its items move to the [trash](./trash). Not offered for the built-in collections. |
 
 ## Gallery
 

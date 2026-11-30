@@ -178,7 +178,7 @@ func (s *Store) NormalizeFileNames() (int, error) {
 			return err
 		}
 		if d.IsDir() {
-			if d.Name() == historyDirName {
+			if isInternalDir(d.Name()) {
 				return filepath.SkipDir
 			}
 			return nil

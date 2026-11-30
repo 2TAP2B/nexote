@@ -178,9 +178,9 @@ func (s *Store) List() (ListResult, error) {
 			if rel == "." || rel == "" {
 				return nil
 			}
-			// Skip the hidden history directory (per-note snapshots) so its
-			// .md files are never treated as notes.
-			if d.Name() == historyDirName {
+			// Skip the app's own folders (history snapshots, the trash) so
+			// their .md files are never treated as notes.
+			if isInternalDir(d.Name()) {
 				return filepath.SkipDir
 			}
 			folders = append(folders, FolderEntry{
@@ -394,8 +394,9 @@ func (s *Store) CreateFolder(folderPath string) error {
 }
 
 // DeleteFolder removes a folder and everything inside it (notes + subfolders).
-// The path is relative to the store root. Missing folders are treated as
-// success for idempotency.
+// The notes in it move to the trash first (each with the attachments of the
+// folder it references); the rest goes with the folder. The path is relative
+// to the store root. Missing folders are treated as success for idempotency.
 func (s *Store) DeleteFolder(folderPath string) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
@@ -405,7 +406,13 @@ func (s *Store) DeleteFolder(folderPath string) error {
 	if p == "" {
 		return fmt.Errorf("folder path cannot be empty")
 	}
+	if first, _, _ := strings.Cut(p, "/"); isInternalDir(first) {
+		return fmt.Errorf("%q is not a folder of notes", p)
+	}
 	dir := filepath.Join(s.Dir, filepath.FromSlash(p))
+	if err := s.trashFolderNotes(p); err != nil {
+		return fmt.Errorf("delete folder: %w", err)
+	}
 	if err := os.RemoveAll(dir); err != nil {
 		return fmt.Errorf("delete folder: %w", err)
 	}
@@ -667,10 +674,16 @@ func extractInlineTags(body string) []string {
 	return tags
 }
 
-// Delete removes the note file. Missing files are treated as success so the
-// endpoint is idempotent. Empty parent folders are left in place so the tree
-// structure persists.
+// Delete moves the note file into the trash (see trash.go). Missing files are
+// treated as success so the endpoint is idempotent. Empty parent folders that
+// only existed for the note are pruned.
 func (s *Store) Delete(id string) error {
+	return s.deleteNote(id, true)
+}
+
+// deleteNote removes note id: into the trash, or for good when toTrash is
+// false (the source of a cross-store move, which lives on elsewhere).
+func (s *Store) deleteNote(id string, toTrash bool) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	defer s.afterWrite()
@@ -681,7 +694,19 @@ func (s *Store) Delete(id string) error {
 		}
 		return err
 	}
-	if err := os.Remove(p); err != nil {
+	if toTrash {
+		doc, rerr := s.readAt(id, p)
+		if errors.Is(rerr, ErrNotFound) {
+			return nil
+		}
+		if rerr != nil {
+			return rerr
+		}
+		err = s.trashFile(p, doc, id, nil)
+	} else {
+		err = os.Remove(p)
+	}
+	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil
 		}
@@ -1066,7 +1091,7 @@ func (s *Store) findPath(id string) (string, error) {
 			return err
 		}
 		if d.IsDir() {
-			if d.Name() == historyDirName {
+			if isInternalDir(d.Name()) {
 				return filepath.SkipDir
 			}
 			return nil

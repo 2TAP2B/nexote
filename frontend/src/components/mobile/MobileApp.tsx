@@ -523,7 +523,7 @@ export default function MobileApp() {
       {pendingDelete !== null && (
         <ConfirmSheet
           title={`Delete “${notesById[pendingDelete]?.title || "Untitled"}”?`}
-          message="This cannot be undone."
+          message={api.trashNotice()}
           onClose={() => setPendingDelete(null)}
           onConfirm={() => {
             const id = pendingDelete;

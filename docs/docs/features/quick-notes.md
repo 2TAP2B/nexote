@@ -123,6 +123,10 @@ A thread's marks are properties in its frontmatter (`pinned: true`, `priority: 2
 
 In a thread, the arrow at the bottom right jumps to the latest post.
 
+**Sort by priority** in a thread's menu (**More** / ⋯) orders its posts by their marks instead of by time: done posts at the top, then posts without a priority, then Someday up to Critical at the bottom, right above the reply field. Posts of the same rank keep their time order. **Sort by time** switches back; the choice is remembered per device and applies to every thread.
+
+**Delete thread** in the same menu asks first, with the same confirmation as deleting a note.
+
 ### Tags
 
 Write `#tags` in memos and replies. A thread's tags are the tags of all its posts. Tapping a tag in the quick notes filters the stream to memos and threads with that tag. Notes and threads share their tags: the sidebar's **Tags** view counts both, and a tag lists its notes and then its threads (a thread opens in the thread view). Tapping a tag inside a thread opens the Tags view on that tag.

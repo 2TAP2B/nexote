@@ -10,6 +10,9 @@ export default defineConfig({
   logo: '/logo.svg',
   logoText: 'Nexote',
   globalStyles: `${process.cwd()}/docs/docs/styles.css`,
+  // Screenshots zoom on click; a linked image (the Obtainium badge) must
+  // follow its link instead.
+  mediumZoom: { selector: '.rspress-doc img:not(a img)' },
   themeConfig: {
     socialLinks: [
       {

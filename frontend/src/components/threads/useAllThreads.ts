@@ -5,7 +5,7 @@ import { useEffect, useMemo } from "react";
 import type { VaultMeta } from "@/lib/api";
 import { HOME_VAULT, notepadLocation } from "@/lib/notepad";
 import { useNotes } from "@/lib/notes-context";
-import { isThreadMeta, syncThreads, threadTags, useThreadsIn } from "@/lib/threads";
+import { isThreadMeta, lastActivity, syncThreads, threadTags, useThreadsIn, type Thread } from "@/lib/threads";
 
 /**
  * Every thread the user can see, wherever it was written: the personal store,
@@ -32,6 +32,26 @@ export function useAllThreads() {
     for (const [vaultId, data] of Object.entries(allVaultData)) syncThreads(vaultId, data.notes);
   }, [allVaultData]);
   return useThreadsIn(vaultIds);
+}
+
+/**
+ * The dashboards' Threads section: open (unsolved) threads, pinned first,
+ * then by priority (Critical first, none last), then newest activity.
+ */
+export function useOpenThreads(): { thread: Thread; activity: string }[] {
+  const { threads } = useAllThreads();
+  return useMemo(() => {
+    const prio = (t: Thread) => (t.priority >= 1 && t.priority <= 5 ? t.priority : 6);
+    return threads
+      .filter((t) => !t.done)
+      .map((thread) => ({ thread, activity: lastActivity(thread) }))
+      .sort(
+        (a, b) =>
+          Number(b.thread.pinned) - Number(a.thread.pinned) ||
+          prio(a.thread) - prio(b.thread) ||
+          b.activity.localeCompare(a.activity),
+      );
+  }, [threads]);
 }
 
 export type SharedTag = { name: string; count: number; vaults: string[] };

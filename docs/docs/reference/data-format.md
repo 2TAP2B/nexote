@@ -10,6 +10,7 @@ $NEXOTE_HOME/
 ├── spaces.json                  # spaces and their members
 ├── git.json                     # git sync settings (only when configured)
 ├── metadata.json                # Discogs token, Google Books key (only when configured)
+├── trash.json                   # trash retention in days (only when changed)
 ├── auth/
 │   ├── users.json               # accounts and their passkeys (public keys)
 │   ├── sessions.json            # login sessions (token hashes)
@@ -31,9 +32,14 @@ $NEXOTE_HOME/
         ├── folders.json         # folder color labels
         ├── .bookmarks-<userId>.json
         ├── .shortcuts-<userId>.json
-        └── .history/
-            └── <noteId>/
-                └── <timestamp>.md
+        ├── .history/
+        │   └── <noteId>/
+        │       └── <timestamp>.md
+        └── .trash/
+            └── <timestamp>-<noteId>/
+                ├── Old idea.md      # the deleted note, under its old file name
+                ├── trash.json       # id, title, folder, deletion time
+                └── files/…          # its pictures, if its folder was deleted
 ```
 
 Notes on the layout:
@@ -99,7 +105,11 @@ PDFs are stored the same way, named after the original file with spaces and spec
 
 Before each save, the previous version of the note is copied to `.history/<noteId>/<timestamp>.md` inside the vault (or personal store). The timestamp is the Unix time in nanoseconds; if two snapshots collide, a counter suffix is added. Each snapshot is a complete note file with frontmatter and body, so any version can be restored from the app or copied back by hand.
 
-Snapshots are kept indefinitely. Git sync does not commit them.
+Snapshots are kept until the note is deleted from the [trash](../features/trash) for good. Git sync does not commit them.
+
+## Trash
+
+Deleting a note moves its file to `.trash/<timestamp>-<noteId>/` inside the vault (or personal store), next to a `trash.json` with the note's id, title, original folder and deletion time. Restoring writes it back to that folder through the normal save path. Like `.history/`, the folder is hidden from the app's lists, search and sync, and git sync does not commit it. See [Trash](../features/trash).
 
 ## Journal
 

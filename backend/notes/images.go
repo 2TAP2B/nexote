@@ -153,6 +153,9 @@ func (s *Store) ListImages(vaultID string) ([]ImageMeta, error) {
 			return err
 		}
 		if d.IsDir() {
+			if isInternalDir(d.Name()) {
+				return filepath.SkipDir
+			}
 			return nil
 		}
 		name := d.Name()

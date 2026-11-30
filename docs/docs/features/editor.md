@@ -165,7 +165,7 @@ The buttons above the tree, from left to right:
 
 | Button | Does |
 | --- | --- |
-| New note, New folder | Create one in the active vault (editors only). Hovering a folder shows a **+** that creates a note right in that folder. |
+| New note, New folder | Create one in the active vault (editors only). Each vault's header and each folder also have a small **+** at the right that creates a note right there: in the vault's root or in that folder (always visible on touch; faint until you point at it on desktop). |
 | Sort notes | Name (A–Z), Last edited or Created (newest first). |
 | Card view | Shows each note as a small card: title, a two-line preview, when it was last edited and its first tags. Click again for compact rows. |
 | Show current note | Opens the vault and folders of the open note, scrolls to it and highlights it briefly. |
@@ -175,7 +175,7 @@ The tree follows the open note: opening a note (from search, a link or the dashb
 
 ## Dashboard
 
-The dashboard is the pinned first tab: a greeting with counts, the search bar and sections for quick actions, recently edited notes, collections, the journal calendar, shortcuts, bookmarks, open tasks, tags and (desktop only) the hotkeys.
+The dashboard is the pinned first tab: a greeting with counts, the search bar and sections for quick actions, recently edited notes, collections, the journal calendar, shortcuts, bookmarks, open tasks, open threads, tags and (desktop only) the hotkeys. The **Threads** section lists open (unsolved) threads: pinned ones first, then by priority (Critical first), then the most recent activity; a click opens the thread, **All** the Threads view.
 
 **Settings › Dashboard** arranges them (also reachable with **Customize dashboard** at the end of the dashboard):
 

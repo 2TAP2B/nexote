@@ -363,6 +363,33 @@ export type HistoryVersion = {
   snippet: string;
 };
 
+/** A deleted note in a vault's trash (`GET /api/vaults/{id}/trash`). */
+export type TrashEntry = {
+  id: string;
+  title: string;
+  /** The folder it was deleted from ("" = vault root). */
+  path: string;
+  deletedAt: string;
+  snippet: string;
+};
+
+/** Server-wide trash retention; 0 keeps trashed notes until deleted by hand. */
+export type TrashSettings = { retentionDays: number };
+
+// The last retention the server reported, so delete confirmations can name
+// it without a request of their own (NotesProvider loads it at start).
+let trashRetentionDays = 30;
+const rememberTrashSettings = (s: TrashSettings): TrashSettings => {
+  trashRetentionDays = s.retentionDays;
+  return s;
+};
+
+/** What a delete confirmation says about the trash. */
+export function trashNotice(days = trashRetentionDays): string {
+  if (days <= 0) return "It moves to the trash, where you can restore it.";
+  return `It moves to the trash, where you can restore it for ${days} ${days === 1 ? "day" : "days"}.`;
+}
+
 export type ImageMeta = {
   name: string;
   path: string;
@@ -614,6 +641,22 @@ export const api = {
     request<Note>(`/api/journal/notes/${id}/history/${ts}/restore`, {
       method: "POST",
     }),
+
+  // --- Trash (vault-scoped; "journal"/"home" = your own) ---
+  listTrash: (vaultId: string) =>
+    request<{ notes: TrashEntry[] }>(`${vaultBase(vaultId)}/trash`),
+  restoreTrash: (vaultId: string, id: string) =>
+    request<Note>(`${vaultBase(vaultId)}/trash/${encodeURIComponent(id)}/restore`, { method: "POST" }),
+  purgeTrash: (vaultId: string, id: string) =>
+    request<void>(`${vaultBase(vaultId)}/trash/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  emptyTrash: (vaultId: string) =>
+    request<void>(`${vaultBase(vaultId)}/trash`, { method: "DELETE" }),
+  getTrashSettings: () =>
+    request<TrashSettings>("/api/trash/settings").then(rememberTrashSettings),
+  setTrashSettings: (retentionDays: number) =>
+    request<TrashSettings>("/api/trash/settings", json("PUT", { retentionDays })).then(rememberTrashSettings),
+  /** trashNotice() for files that only import `api`. */
+  trashNotice: () => trashNotice(),
 
   // --- Folders (vault-scoped) ---
   createFolder: (vaultId: string, path: string) =>

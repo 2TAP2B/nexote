@@ -14,10 +14,12 @@ const size = (touch: boolean) => (touch ? 19 : 15);
 
 // Confirmation texts, the same wherever the action is offered.
 export const HIDE_COLLECTION_MESSAGE = "You can show it again in Settings › Vaults.";
-export const DELETE_ITEM_MESSAGE = "This cannot be undone.";
+// Items are notes: deleting one (or a collection with its items) moves them
+// to the vault's trash (Settings › Trash).
+export const DELETE_ITEM_MESSAGE = "It moves to the trash, where you can restore it.";
 export function deleteCollectionMessage(items: number): string {
   if (items === 0) return "It has no items. This cannot be undone.";
-  return `${items === 1 ? "Its 1 item is" : `Its ${items} items are`} deleted too. This cannot be undone.`;
+  return `${items === 1 ? "Its 1 item moves" : `Its ${items} items move`} to the trash.`;
 }
 
 export function itemMenuSections({

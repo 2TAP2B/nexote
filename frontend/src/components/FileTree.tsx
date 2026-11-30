@@ -1335,6 +1335,9 @@ export default function FileTree({
                     headerTint
                     sectionActive={navSection === "vault"}
                     onContextMenu={(e) => handleVaultContextMenu(e, vault.id, vault.name)}
+                    onAdd={canEditVault(vault.id) ? () => void create({ vaultId: vault.id, path: "" }) : undefined}
+                    addLabel={`New note in ${vault.name}`}
+                    touch={touch}
                     editing={renaming?.id === `vault:${vault.id}`}
                     editValue={renaming?.id === `vault:${vault.id}` ? renaming.value : undefined}
                     onEditChange={(v) =>
@@ -1383,7 +1386,7 @@ export default function FileTree({
                         setFolderLabel={(path, color) =>
                           setFolderLabel(vault.id, path, color)
                         }
-                        onNewNoteInFolder={(path) => void create({ path })}
+                        onNewNoteInFolder={(path) => void create({ vaultId: vault.id, path })}
                         onNewFolderInFolder={(path) => openFolderDialog(path)}
                         onRemoveTag={(id, tag) => void removeTagFromNote(vault.id, id, tag)}
                         noteTags={(id) => {
@@ -1443,10 +1446,7 @@ export default function FileTree({
                             void removeFolder(path);
                           })
                         }
-                        onNewNoteInFolder={(path) => {
-                          switchVault(vault.id);
-                          void create({ path });
-                        }}
+                        onNewNoteInFolder={(path) => void create({ vaultId: vault.id, path })}
                         onNewFolderInFolder={(path) => {
                           switchVault(vault.id);
                           openFolderDialog(path);
@@ -1475,7 +1475,7 @@ export default function FileTree({
         pendingDelete !== null && (
           <ConfirmSheet
             title={`Delete “${notesById[pendingDelete]?.title || journalNotes.find((n) => n.id === pendingDelete)?.title || "Untitled"}”?`}
-            message="This cannot be undone."
+            message={api.trashNotice()}
             onClose={() => setPendingDelete(null)}
             onConfirm={() => {
               const id = pendingDelete;
@@ -1504,8 +1504,8 @@ export default function FileTree({
           title={`Delete folder “${pendingFolderDelete.path.split("/").pop()}”?`}
           message={
             pendingFolderDelete.notes > 0
-              ? `${pendingFolderDelete.notes === 1 ? "The note in it is" : `All ${pendingFolderDelete.notes} notes in it, subfolders included, are`} deleted too. This cannot be undone.`
-              : "This cannot be undone."
+              ? `${pendingFolderDelete.notes === 1 ? "The note in it moves" : `All ${pendingFolderDelete.notes} notes in it, subfolders included, move`} to the trash, where you can restore ${pendingFolderDelete.notes === 1 ? "it" : "them"}.`
+              : "The empty folder is removed."
           }
           onClose={() => setPendingFolderDelete(null)}
           onConfirm={() => pendingFolderDelete.run()}
@@ -1918,12 +1918,13 @@ function FolderItem(props: TreeChildProps & { node: TreeNode; depth: number }) {
               </span>
             )}
           </button>
-          {/* Notes inside (subfolders included); desktop: "+" on hover for a
-              new note right in this folder. */}
+          {/* Notes inside (subfolders included), then "+" for a new note right
+              in this folder: always there on touch, faint until hover on
+              desktop. */}
           <span className="shrink-0 tabular-nums" style={{ fontSize: touch ? 12 : 11, color: "var(--muted-foreground)" }}>
             {noteCount(node)}
           </span>
-          {canEditSpace && !touch && (
+          {canEditSpace && (
             <button
               type="button"
               aria-label={`New note in ${node.name}`}
@@ -1932,10 +1933,14 @@ function FolderItem(props: TreeChildProps & { node: TreeNode; depth: number }) {
                 e.stopPropagation();
                 onNewNoteInFolder(node.path);
               }}
-              className="shrink-0 rounded p-0.5 opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
+              className={
+                touch
+                  ? "-mr-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-md"
+                  : "shrink-0 rounded p-0.5 opacity-40 transition-opacity hover:text-foreground hover:opacity-100 focus-visible:opacity-100 group-hover:opacity-100"
+              }
               style={{ color: "var(--muted-foreground)" }}
             >
-              <Plus className="h-3.5 w-3.5" />
+              <Plus className={touch ? "h-4 w-4" : "h-3.5 w-3.5"} />
             </button>
           )}
         </div>
@@ -2547,6 +2552,9 @@ function CollapsibleSection({
   onEditCancel,
   sectionActive,
   headerTint,
+  onAdd,
+  addLabel,
+  touch,
 }: {
   title: string;
   count: number;
@@ -2567,6 +2575,10 @@ function CollapsibleSection({
   onEditCommit?: () => void;
   onEditCancel?: () => void;
   sectionActive?: boolean;
+  /** A "+" at the header's right edge (new note in this vault). */
+  onAdd?: () => void;
+  addLabel?: string;
+  touch?: boolean;
 }) {
   return (
     <div
@@ -2644,6 +2656,25 @@ function CollapsibleSection({
                 {count}
               </span>
             )}
+          </button>
+        )}
+        {onAdd && !editing && (
+          <button
+            type="button"
+            aria-label={addLabel}
+            title={addLabel}
+            onClick={(e) => {
+              e.stopPropagation();
+              onAdd();
+            }}
+            className={
+              touch
+                ? "-mr-2 flex h-8 w-8 shrink-0 items-center justify-center rounded-md"
+                : "-mr-1 shrink-0 rounded p-0.5 opacity-50 transition-opacity hover:opacity-100 focus-visible:opacity-100"
+            }
+            style={{ color: "var(--muted-foreground)" }}
+          >
+            <Plus className={touch ? "h-4 w-4" : "h-3.5 w-3.5"} />
           </button>
         )}
       </div>

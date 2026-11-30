@@ -6,7 +6,9 @@ The Android app runs Nexote on the phone itself, without a server. Notes are Mar
 
 The app is not in the Play Store. Every [release](https://github.com/2TAP2B/nexote/releases) has the APK attached as `nexote-<version>.apk`. It needs Android 8 or later.
 
-- **With Obtainium:** add `https://github.com/2TAP2B/nexote` as an app. [Obtainium](https://github.com/ImranR98/Obtainium) installs the APK and offers each new release as an update.
+[![Get it on Obtainium](/badge-obtainium.png)](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22app.nexote%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2F2TAP2B%2Fnexote%22%2C%22author%22%3A%222TAP2B%22%2C%22name%22%3A%22Nexote%22%7D)
+
+- **With Obtainium (recommended):** install [Obtainium](https://github.com/ImranR98/Obtainium), then open the badge above on the phone: it adds Nexote to Obtainium in one tap. Or add it by hand: **Add app** › `https://github.com/2TAP2B/nexote`. Obtainium installs the APK and offers each new release as an update.
 - **By hand:** download the APK on the phone and open it. Android asks once to allow installs from the browser or file manager you used.
 
 Updates install over the old version; the notes stay where they are. Every release is signed with the same key, so Android accepts each update.

@@ -52,7 +52,9 @@ An action that needs a connection fails with "You're offline. This change needs 
 
 **Conflicts never lose text.** Each queued edit remembers which version of the note it started from. If the note was changed on another device in the meantime, the server version stays and your offline text is saved as a new note "*Title* (offline copy)" next to it. The same happens if the note was deleted meanwhile. A notice tells you which notes this affected. Edits made while online are saved directly; the last save wins.
 
-Requests to the AI, git, account and admin endpoints are never cached or queued.
+Requests to the AI, git, account and admin endpoints are never cached or queued. The [trash](./trash) can be looked at offline, but restoring or emptying it needs the server.
+
+**Deletes go to the trash everywhere.** A note deleted offline, on another device or by the Android app's sync lands in the [trash](./trash) of the store it was deleted from, so a delete that reached the server by mistake can be undone there.
 
 Signing out warns about changes that haven't been sent yet, then clears the cached data and the queue on that device (the app itself stays cached). Signing in as a different account warns the same way.
 
@@ -62,7 +64,7 @@ Signing out warns about changes that haven't been sent yet, then clears the cach
 
 Admins can enable git sync in **Settings › Git sync**. It turns the data directory (`NEXOTE_HOME`) into a git repository and commits changes automatically, which gives a full version history of all notes and an off-site backup when pushed to a remote.
 
-**What is committed:** the whole data directory, with notes named after their titles, so the repository reads like the vaults themselves. Excluded are the `.history` snapshot folders, `git.json` (it holds the remote credentials), and everything in `auth/` except `users.json`, which contains only public passkey data. Images can be excluded with **Include images**.
+**What is committed:** the whole data directory, with notes named after their titles, so the repository reads like the vaults themselves. Excluded are the `.history` snapshot folders, the `.trash` folders, `git.json` (it holds the remote credentials), and everything in `auth/` except `users.json`, which contains only public passkey data. Images can be excluded with **Include images**.
 
 **Settings:**
 

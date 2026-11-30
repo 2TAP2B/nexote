@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronLeft, CircleCheck, Copy, MessageSquareReply, MoreHorizontal, Pencil, Pin, Trash2, X } from "lucide-react";
+import { ArrowDownWideNarrow, Check, ChevronLeft, CircleCheck, Clock, Copy, MessageSquareReply, MoreHorizontal, Pencil, Pin, Trash2, X } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 
 import { useAndroidBack } from "@/lib/android-back";
@@ -28,6 +28,8 @@ import {
   type ThreadPost,
 } from "@/lib/threads";
 import { MemoBubble, type NoteRef } from "../mobile/MemoBubble";
+import { ConfirmDialog } from "../ResponsiveDialog";
+import { trashNotice } from "@/lib/api";
 import { MemoComposer, type ComposerLabels } from "../mobile/MemoComposer";
 import { MobileActionSheet, type SheetAction } from "../mobile/MobileActionSheet";
 import { SHELL_PALETTE } from "../mobile/mobileTheme";
@@ -38,7 +40,7 @@ import { PinnedBar, type PinnedItem } from "./PinnedBar";
 import { commentKey, dayLabel, PostComments } from "./PostComments";
 import { isPriorityLevel, PRIORITIES, PriorityBadge, PriorityDot } from "./priority";
 import { doneVisibilitySection, markSections, threadMarkSections } from "./threadActions";
-import { useHideDoneTopics } from "./useHideDoneTopics";
+import { useHideDoneTopics, useSortByPriority } from "./useHideDoneTopics";
 import { errorText, useMemoDraft } from "./useMemoDraft";
 import { useNoteRefs } from "./useNoteRefs";
 
@@ -107,6 +109,17 @@ type Edit =
 type Sheet = { kind: "post"; key: string } | { kind: "comment"; postKey: string; comment: ThreadComment };
 
 const NO_POSTS: ThreadPost[] = [];
+
+// "Sort by priority": done posts on top (dealt with), then no priority, then
+// Someday … Critical, so the most urgent post sits at the bottom next to the
+// composer, where a chat's newest message would be. Same rank keeps time order.
+const postRank = (p: ThreadPost) => (p.flags.done ? 0 : isPriorityLevel(p.flags.priority) ? 7 - p.flags.priority : 1);
+function sortPostsByPriority(list: ThreadPost[]): ThreadPost[] {
+  return list
+    .map((p, i) => ({ p, i }))
+    .sort((a, b) => postRank(a.p) - postRank(b.p) || a.i - b.i)
+    .map(({ p }) => p);
+}
 
 // Posts are matched by content, not by their (shifting) line numbers, so a
 // selection or an edit survives other posts arriving.
@@ -340,9 +353,14 @@ function ThreadPane({ vaultId, id, variant, onClose }: Props) {
     onClose();
   };
 
-  const removeThread = async () => {
-    if (!thread) return;
-    if (!window.confirm(`Delete the thread “${thread.title}” and all its posts?`)) return;
+  // The standard delete confirmation (bottom sheet on touch, card on desktop),
+  // like notes and collections.
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const removeThread = () => {
+    if (thread) setConfirmDelete(true);
+  };
+  const doRemoveThread = async () => {
+    setConfirmDelete(false);
     try {
       await deleteThread(ref);
       onClose();
@@ -490,16 +508,25 @@ function ThreadPane({ vaultId, id, variant, onClose }: Props) {
   // One switch for everything marked done: solved threads leave the stream
   // and the Threads list, posts marked done leave the open thread.
   const [hideDone, toggleHideDone] = useHideDoneTopics();
-  const shownPosts = hideDone ? posts.filter((p) => !p.flags.done) : posts;
-  const hiddenDone = posts.length - shownPosts.length;
-  const threadMarks = thread
+  const [byPriority, toggleByPriority] = useSortByPriority();
+  const visiblePosts = hideDone ? posts.filter((p) => !p.flags.done) : posts;
+  const shownPosts = byPriority ? sortPostsByPriority(visiblePosts) : visiblePosts;
+  const hiddenDone = posts.length - visiblePosts.length;
+  const threadMarks: SheetAction[][] = thread
     ? [
         ...threadMarkSections(thread, draft.setError),
-        doneVisibilitySection(hideDone, () => {
-          toggleHideDone();
-          // Without done posts the open thread looks the same: say it worked.
-          if (!posts.some((p) => p.flags.done)) showToast(hideDone ? "Done shown" : "Done hidden");
-        }),
+        [
+          ...doneVisibilitySection(hideDone, () => {
+            toggleHideDone();
+            // Without done posts the open thread looks the same: say it worked.
+            if (!posts.some((p) => p.flags.done)) showToast(hideDone ? "Done shown" : "Done hidden");
+          }),
+          {
+            label: byPriority ? "Sort by time" : "Sort by priority",
+            icon: byPriority ? <Clock size={19} /> : <ArrowDownWideNarrow size={19} />,
+            onClick: toggleByPriority,
+          },
+        ],
       ]
     : [];
 
@@ -921,7 +948,7 @@ function ThreadPane({ vaultId, id, variant, onClose }: Props) {
                   <SelectCircle label="Select post" selected={selectedKeys.has(key)} onToggle={() => toggleSelected(post)} />
                 )}
                 <div className="group flex min-w-0 flex-1 flex-col items-end">
-                  {first && (
+                  {post === posts[0] && (
                     <span
                       className="mb-0.5 mr-1 text-[10px] font-semibold uppercase tracking-wide"
                       style={{ color: "var(--mob-accent)" }}
@@ -1066,6 +1093,15 @@ function ThreadPane({ vaultId, id, variant, onClose }: Props) {
         </div>
 
         <MemoToast toast={toast} onDismiss={dismissToast} />
+        {confirmDelete && thread && (
+          <ConfirmDialog
+            touch={mobile}
+            title={`Delete “${thread.title}”?`}
+            message={trashNotice()}
+            onConfirm={() => void doRemoveThread()}
+            onClose={() => setConfirmDelete(false)}
+          />
+        )}
 
         <div className={"shrink-0 " + column}>
           <DraftError

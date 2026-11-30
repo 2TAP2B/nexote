@@ -59,6 +59,9 @@ type Handler struct {
 	storesMu sync.Mutex
 	personal map[string]*notes.Store
 
+	// trashGC is the periodic purge of expired trash (StartTrashCleanup).
+	trashGC trashCleanup
+
 	// colMu guards collectionsReady: spaces whose collections (built-ins,
 	// folders, Collections vault) were ensured since start.
 	colMu            sync.Mutex
@@ -198,6 +201,15 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /api/vaults/{vaultId}/notes/{id}/history", h.listNoteHistory)
 	mux.HandleFunc("GET /api/vaults/{vaultId}/notes/{id}/history/{ts}", h.getNoteHistoryVersion)
 	mux.HandleFunc("POST /api/vaults/{vaultId}/notes/{id}/history/{ts}/restore", h.restoreNoteHistoryVersion)
+
+	// Trash: deleted notes per vault (journal/home = the caller's own), and
+	// the server-wide retention (PUT admin-only).
+	mux.HandleFunc("GET /api/vaults/{vaultId}/trash", h.listTrash)
+	mux.HandleFunc("POST /api/vaults/{vaultId}/trash/{id}/restore", h.restoreTrash)
+	mux.HandleFunc("DELETE /api/vaults/{vaultId}/trash/{id}", h.purgeTrash)
+	mux.HandleFunc("DELETE /api/vaults/{vaultId}/trash", h.emptyTrash)
+	mux.HandleFunc("GET /api/trash/settings", h.getTrashSettings)
+	mux.HandleFunc("PUT /api/trash/settings", h.setTrashSettings)
 
 	// Vault-scoped folder routes
 	mux.HandleFunc("POST /api/vaults/{vaultId}/folders", h.createFolder)

@@ -4,6 +4,7 @@ import { AlertTriangle, Trash2 } from "lucide-react";
 import { useEffect } from "react";
 
 import { useAndroidBack } from "@/lib/android-back";
+import { trashNotice } from "@/lib/api";
 
 type DeleteConfirmProps = {
   open: boolean;
@@ -53,7 +54,7 @@ export default function DeleteConfirm({
               Delete note?
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              This cannot be undone.
+              {trashNotice()}
             </p>
           </div>
         </div>

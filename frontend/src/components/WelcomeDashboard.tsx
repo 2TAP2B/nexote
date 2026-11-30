@@ -13,6 +13,7 @@ import {
   Keyboard,
   LayoutGrid,
   ListTodo,
+  MessagesSquare,
   Search,
   SlidersHorizontal,
   Star,
@@ -21,9 +22,10 @@ import { useEffect, useMemo, useState } from "react";
 
 import { DASH_SECTIONS, dashLayout, type DashSection } from "@/lib/dashboard";
 import { useNotes } from "@/lib/notes-context";
-import { isThreadMeta } from "@/lib/threads";
+import { isThreadMeta, openThread, threadPreview } from "@/lib/threads";
 import { useCanEdit } from "@/components/useCanEdit";
-import { useSharedTags } from "@/components/threads/useAllThreads";
+import { useOpenThreads, useSharedTags } from "@/components/threads/useAllThreads";
+import { isPriorityLevel, PriorityDot } from "@/components/threads/priority";
 import { newCollection, openCollection } from "./collections/actions";
 import { CollectionBadge, ItemCover } from "./collections/CollectionArt";
 import { useCollectionItems } from "./collections/items";
@@ -175,6 +177,8 @@ export default function WelcomeDashboard({ onOpenPalette }: { onOpenPalette?: ()
   const [shortcutsOpen, toggleShortcuts] = useSectionState("shortcuts", true);
   const [bookmarksOpen, toggleBookmarks] = useSectionState("bookmarks", true);
   const [tasksOpen, toggleTasks] = useSectionState("tasks", true);
+  const [threadsOpen, toggleThreads] = useSectionState("threads", true);
+  const openThreads = useOpenThreads();
   const [tagsOpen, toggleTags] = useSectionState("tags", true);
   const [keysOpen, toggleKeys] = useSectionState("hotkeys", false);
 
@@ -442,6 +446,44 @@ export default function WelcomeDashboard({ onOpenPalette }: { onOpenPalette?: ()
                   {!compact && <span className="truncate text-xs text-muted-foreground">{t.noteTitle || "Untitled"}</span>}
                 </button>
               </div>
+            ))}
+          </Panel>
+        );
+
+      case "threads":
+        if (openThreads.length === 0) return null;
+        return (
+          <Panel
+            key={id}
+            icon={<MessagesSquare className="h-4 w-4" />}
+            title="Threads"
+            count={openThreads.length}
+            open={threadsOpen}
+            onToggle={toggleThreads}
+            onViewAll={() => selectView("threads")}
+          >
+            {openThreads.slice(0, 6).map(({ thread: t, activity }) => (
+              <button
+                key={`${t.vaultId}-${t.id}`}
+                type="button"
+                onClick={() => openThread(t)}
+                className={`flex gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-background/60 ${compact ? "items-center" : "items-start"}`}
+              >
+                <span className={`flex w-3 shrink-0 justify-center ${compact ? "" : "mt-1.5"}`}>
+                  {isPriorityLevel(t.priority) ? (
+                    <PriorityDot priority={t.priority} size={9} />
+                  ) : (
+                    <span className="h-[7px] w-[7px] rounded-full border border-muted-foreground/60" />
+                  )}
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className={`truncate text-sm text-foreground ${compact ? "" : "font-medium"}`}>{t.title || "Untitled"}</span>
+                  {!compact && <span className="truncate text-xs text-muted-foreground">{threadPreview(t)}</span>}
+                </span>
+                <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
+                  {formatRelative(activity.replace(" ", "T"))}
+                </span>
+              </button>
             ))}
           </Panel>
         );

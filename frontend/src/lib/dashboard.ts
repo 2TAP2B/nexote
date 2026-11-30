@@ -12,6 +12,7 @@ export type DashSectionId =
   | "shortcuts"
   | "bookmarks"
   | "tasks"
+  | "threads"
   | "tags"
   | "hotkeys";
 
@@ -37,6 +38,7 @@ export const DASH_SECTIONS: Record<DashSectionId, SectionInfo> = {
   shortcuts: { name: "Shortcuts", description: "Notes you added to shortcuts.", modes: true, column: "side" },
   bookmarks: { name: "Bookmarks", description: "Bookmarked notes.", modes: true, column: "side" },
   tasks: { name: "Todo", description: "Open tasks from all notes.", modes: true, column: "side" },
+  threads: { name: "Threads", description: "Open threads: pinned, then by priority.", modes: true, column: "side" },
   tags: { name: "Tags", description: "Tags with their note counts.", modes: true, column: "side" },
   hotkeys: { name: "Hotkeys", description: "The keyboard shortcuts.", modes: false, column: "side", desktopOnly: true },
 };
@@ -54,6 +56,7 @@ const DEFAULTS: Record<DashShell, DashSection[]> = {
     section("shortcuts", true),
     section("bookmarks", true),
     section("tasks"),
+    section("threads"),
     section("tags"),
     section("hotkeys"),
   ],
@@ -65,6 +68,7 @@ const DEFAULTS: Record<DashShell, DashSection[]> = {
     section("calendar", false, false),
     section("bookmarks"),
     section("tasks"),
+    section("threads"),
     section("tags"),
   ],
 };

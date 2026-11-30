@@ -13,8 +13,11 @@ hero:
       text: Introduction
       link: /guide/introduction
     - theme: alt
-      text: Getting started
+      text: Run a server
       link: /guide/getting-started
+    - theme: alt
+      text: Get the Android app
+      link: /features/android-app#install
 features:
   - title: Feels like Obsidian
     details: Vaults of plain .md files, [[wikilinks]], tags, a command palette, a daily journal and Obsidian-style settings. No database - every note is a file you can read with any tool.
@@ -40,4 +43,7 @@ features:
   - title: Spaces and passkeys
     details: Passkey-only accounts, invite links, and shared spaces with owner, editor and viewer roles.
     link: /features/spaces-and-accounts
+  - title: Trash and history
+    details: Deleted notes wait in the trash for 30 days (you choose how long), and every save keeps the previous version to restore.
+    link: /features/trash
 ---

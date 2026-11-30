@@ -511,7 +511,8 @@ func MoveNote(srcStore *Store, noteId string, dstStore *Store, dstVaultId string
 	}
 	dstStore.afterWrite()
 
-	if err := srcStore.Delete(noteId); err != nil {
+	// The note lives on in dstStore: the source goes for good, not to the trash.
+	if err := srcStore.deleteNote(noteId, false); err != nil {
 		return Document{}, err
 	}
 

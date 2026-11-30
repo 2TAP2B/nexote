@@ -31,6 +31,12 @@ html.rp-dark {
   --rp-c-brand-dark: #7c6ff0;
   --rp-c-brand-darker: #6d5ae0;
   --rp-c-brand-tint: #9b8bf72e;
+  /* The logo's navy for every page, not only behind the hero (the start
+   * page used to switch to Rspress's near-black halfway down). */
+  --rp-c-bg: #1a1d29;
+  --rp-c-bg-alt: #14161f;
+  --rp-c-bg-soft: #232634;
+  --rp-c-bg-mute: #2b2f40;
 }
 
 html:not(.rp-dark) {
@@ -49,14 +55,121 @@ html.rp-dark {
   --rp-home-hero-secondary-color: #9b8bf7;
 }
 
+/* ---- Hero ---- */
+
+.rp-home-hero__title,
+.rp-home-hero__subtitle {
+  font-size: 3.25rem;
+  letter-spacing: -0.02em;
+}
+
+.rp-home-hero__image-img {
+  max-width: 300px;
+}
+
+@media (width <= 1000px) {
+  .rp-home-hero {
+    margin-top: 1.5rem;
+  }
+  .rp-home-hero__image-img {
+    max-width: 132px;
+  }
+}
+
+@media (width <= 600px) {
+  .rp-home-hero .rp-home-hero__title,
+  .rp-home-hero .rp-home-hero__subtitle {
+    font-size: 2.1rem;
+  }
+}
+
+/* Buttons: the same shape for all three, the brand one filled, the others
+ * outlined in the brand color (the default grey outline looked unfinished
+ * next to the purple one). */
+.rp-home-hero .rp-button--big {
+  border-radius: 12px;
+  min-width: 0;
+  padding: 0 22px;
+  font-weight: 600;
+}
+
+.rp-home-hero .rp-button--brand {
+  box-shadow: 0 6px 18px -8px var(--rp-c-brand);
+}
+
 /* The brand button takes the title's color as its background; in the dark
  * theme that's a light purple, so the label turns dark to stay readable. */
 html.rp-dark .rp-button--brand {
   color: #1a1d29;
 }
 
-/* Feature cards: a quiet purple edge on hover instead of the default glow. */
-.rp-home-feature__item:hover,
-[class*="home-feature"] a:hover {
-  border-color: var(--rp-c-brand-light);
+.rp-home-hero .rp-button--alt,
+html.dark .rp-home-hero .rp-button--alt {
+  border: 1px solid color-mix(in srgb, var(--rp-c-brand) 45%, transparent);
+  color: var(--rp-c-brand);
+  background: transparent;
+}
+
+.rp-home-hero .rp-button--alt:hover {
+  opacity: 1;
+  background: var(--rp-c-brand-tint);
+}
+
+/* ---- Feature cards ---- */
+
+/* Rspress tilts each card in 3D under the pointer and lays a white "shine"
+ * gradient over it (also on touch). Flat cards with a quiet hover instead. */
+.rp-home-feature__item,
+.rp-home-feature__item-wrapper,
+.rp-home-feature__card {
+  transform: none !important;
+}
+
+.rp-home-feature__item__shine {
+  display: none !important;
+}
+
+.rp-home-feature {
+  --rp-home-feature-gap: 14px;
+}
+
+.rp-home-feature .rp-home-feature__card {
+  border-radius: 16px;
+  padding: 1.35rem 1.5rem 1.5rem;
+  backdrop-filter: none;
+  transition: border-color 0.2s, box-shadow 0.2s, background-color 0.2s;
+}
+
+/* The default hover paints the whole card's text in the brand color. */
+.rp-home-feature .rp-home-feature__card:hover {
+  color: inherit;
+  border-color: color-mix(in srgb, var(--rp-c-brand) 55%, transparent);
+  box-shadow: 0 10px 28px -18px var(--rp-c-brand);
+}
+
+.rp-home-feature .rp-home-feature__title {
+  font-size: 1rem;
+  font-weight: 650;
+}
+
+.rp-home-feature .rp-home-feature__card:hover .rp-home-feature__title {
+  color: var(--rp-c-brand);
+}
+
+.rp-home-feature .rp-home-feature__detail {
+  font-weight: 400;
+  line-height: 1.55;
+}
+
+/* ---- Obtainium badge (Android app page) ---- */
+
+img[alt="Get it on Obtainium"] {
+  height: 48px;
+  width: auto;
+  cursor: pointer;
+}
+
+/* No external-link arrow: it wrapped onto a line of its own under the badge. */
+a.rp-link:has(> img[alt="Get it on Obtainium"])::after {
+  content: none;
 }

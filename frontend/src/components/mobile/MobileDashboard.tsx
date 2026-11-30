@@ -12,6 +12,7 @@ import {
   Hash,
   History,
   ListTodo,
+  MessagesSquare,
   Search,
   SlidersHorizontal,
   Star,
@@ -19,9 +20,10 @@ import {
 
 import { dashLayout, type DashSection } from "@/lib/dashboard";
 import { useNotes } from "@/lib/notes-context";
-import { isThreadMeta } from "@/lib/threads";
+import { isThreadMeta, openThread, threadPreview, type Thread } from "@/lib/threads";
 import { useCanEdit } from "@/components/useCanEdit";
-import { useSharedTags } from "@/components/threads/useAllThreads";
+import { useOpenThreads, useSharedTags } from "@/components/threads/useAllThreads";
+import { isPriorityLevel, PriorityDot } from "@/components/threads/priority";
 import { openCollection } from "@/components/collections/actions";
 import { CollectionBadge, ItemCover } from "@/components/collections/CollectionArt";
 import { useCollectionItems } from "@/components/collections/items";
@@ -178,6 +180,11 @@ export default function MobileDashboard({
   const [shortcutsOpen, toggleShortcuts] = useSectionState("shortcuts", true);
   const [bookmarksOpen, toggleBookmarks] = useSectionState("bookmarks", true);
   const [tasksOpen, toggleTasks] = useSectionState("tasks", true);
+  const [threadsOpen, toggleThreads] = useSectionState("threads", true);
+  const openThreads = useOpenThreads();
+  // A thread's priority color, else the threads icon.
+  const threadIcon = (t: Thread, size: number) =>
+    isPriorityLevel(t.priority) ? <PriorityDot priority={t.priority} size={size - 6} /> : <MessagesSquare size={size} />;
   const [tagsOpen, toggleTags] = useSectionState("tags", true);
 
   const layout = dashLayout(settings.dashboardTouch, "touch").filter((s) => s.shown);
@@ -442,6 +449,44 @@ export default function MobileDashboard({
                   </button>
                 </div>
               ))}
+            </div>
+          </CollapsibleSection>
+        );
+
+      case "threads":
+        if (openThreads.length === 0) return null;
+        return (
+          <CollapsibleSection
+            icon={<MessagesSquare size={16} />}
+            title="Threads"
+            count={openThreads.length}
+            open={threadsOpen}
+            onToggle={toggleThreads}
+            onViewAll={() =>
+              window.dispatchEvent(new CustomEvent("nexote:select-view", { detail: "threads" }))
+            }
+          >
+            <div className={compact ? "flex flex-col gap-0.5" : "flex flex-col gap-1.5"}>
+              {(threadsOpen ? openThreads.slice(0, 8) : openThreads.slice(0, 3)).map(({ thread: t, activity }) =>
+                compact ? (
+                  <CompactRow
+                    key={`${t.vaultId}-${t.id}`}
+                    icon={threadIcon(t, 16)}
+                    title={t.title || "Untitled"}
+                    time={formatRelative(activity.replace(" ", "T"))}
+                    onClick={() => openThread(t)}
+                  />
+                ) : (
+                  <NoteRow
+                    key={`${t.vaultId}-${t.id}`}
+                    icon={threadIcon(t, 18)}
+                    title={t.title || "Untitled"}
+                    subtitle={threadPreview(t)}
+                    time={formatRelative(activity.replace(" ", "T"))}
+                    onClick={() => openThread(t)}
+                  />
+                ),
+              )}
             </div>
           </CollapsibleSection>
         );
