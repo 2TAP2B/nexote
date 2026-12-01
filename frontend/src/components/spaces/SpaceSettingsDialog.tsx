@@ -82,7 +82,16 @@ function SpaceSettingsBody({
   onClose: () => void;
 }) {
   const { spaces, updateSpace, deleteSpace, leaveSpace, refreshSpaces } = useNotes();
-  const { user, local } = useAuth();
+  const { user, local, remote } = useAuth();
+  // Members live on a server: the browser's, or the one the Android app is
+  // paired with (api.ts routes the requests there). "You" is that account.
+  const people = !local || remote !== null;
+  const selfId = remote?.id ?? user.id;
+  // The app's copy of the space follows the server: sync after a change so
+  // member counts and roles arrive on this device.
+  const syncSoon = () => {
+    if (local) void api.localSyncNow().catch(() => {});
+  };
   const mobile = useIsMobileSettings();
   const space = spaces.find((s) => s.id === spaceId);
   const isOwner = space?.role === "owner";
@@ -120,14 +129,15 @@ function SpaceSettingsBody({
   const [members, setMembers] = useState<SpaceMember[] | null>(null);
   const [membersStatus, setMembersStatus] = useState<string | null>(null);
   const loadMembers = useCallback(async () => {
-    if (local) return;
+    if (!people) return;
     try {
       const res = await api.listMembers(spaceId);
       setMembers(res.members ?? []);
+      setMembersStatus(null);
     } catch (err) {
       setMembersStatus(errorText(err, "Couldn't load the members."));
     }
-  }, [spaceId, local]);
+  }, [spaceId, people]);
   // Reload when someone else changes the membership (SSE spaces-change
   // updates memberCount and fires nexote:refresh-data, which also covers
   // role changes that keep the count).
@@ -146,6 +156,7 @@ function SpaceSettingsBody({
     try {
       const res = await api.setMember(spaceId, member.userId, role);
       setMembers(res.members ?? []);
+      syncSoon();
     } catch (err) {
       setMembersStatus(errorText(err, "Couldn't change the role."));
     }
@@ -156,6 +167,7 @@ function SpaceSettingsBody({
       await api.removeMember(spaceId, member.userId);
       await loadMembers();
       await refreshSpaces();
+      syncSoon();
     } catch (err) {
       setMembersStatus(errorText(err, `Couldn't remove ${member.displayName}.`));
     }
@@ -167,12 +179,12 @@ function SpaceSettingsBody({
   const [addRole, setAddRole] = useState<"editor" | "viewer">("editor");
   const [addStatus, setAddStatus] = useState<string | null>(null);
   useEffect(() => {
-    if (!isOwner || local) return;
+    if (!isOwner || !people) return;
     api
       .listUsers()
       .then((res) => setDirectory(res.users ?? []))
       .catch((err: unknown) => setAddStatus(errorText(err, "Couldn't load the accounts.")));
-  }, [isOwner, local]);
+  }, [isOwner, people]);
   const candidates = useMemo(() => {
     if (!directory || !members) return [];
     const taken = new Set(members.map((m) => m.userId));
@@ -190,6 +202,7 @@ function SpaceSettingsBody({
       setMembers(res.members ?? []);
       setQuery("");
       await refreshSpaces();
+      syncSoon();
     } catch (err) {
       setAddStatus(errorText(err, `Couldn't add ${u.displayName}.`));
     }
@@ -204,6 +217,7 @@ function SpaceSettingsBody({
     setLeaveStatus(null);
     try {
       await leaveSpace(spaceId);
+      syncSoon();
       onClose();
     } catch (err) {
       setLeaveStatus(errorText(err, "Couldn't leave the space."));
@@ -233,15 +247,15 @@ function SpaceSettingsBody({
   const deleteRef = useRef<HTMLDivElement>(null);
   const scrolled = useRef(false);
   useEffect(() => {
-    // Without members (local mode) the sections are there from the start.
-    if (scrolled.current || !initialSection || (!members && !local)) return;
+    // Without members (local mode, unpaired) the sections are there from the start.
+    if (scrolled.current || !initialSection || (!members && people)) return;
     scrolled.current = true;
     const el = initialSection === "delete" ? deleteRef.current : leaveRef.current;
     el?.scrollIntoView({ block: "center" });
     if (initialSection === "delete" && !mobile) {
       document.getElementById(confirmId)?.focus({ preventScroll: true });
     }
-  }, [initialSection, members, local, confirmId, mobile]);
+  }, [initialSection, members, people, confirmId, mobile]);
 
   if (!space) return null;
   const text = mobile ? "text-[15px]" : "text-sm";
@@ -289,7 +303,16 @@ function SpaceSettingsBody({
         </SettingGroup>
       )}
 
-      {!local && (
+      {local && !remote && space.role === "owner" && (
+        <SettingGroup heading="Members">
+          <SettingItem
+            name="Only you"
+            description="Pair this device with a Nexote server (Settings › Server) to share this space with other people."
+          />
+        </SettingGroup>
+      )}
+
+      {people && (
         <SettingGroup
           heading="Members"
           description={
@@ -306,7 +329,7 @@ function SpaceSettingsBody({
             </SettingRow>
           ) : (
             members.map((m) => {
-              const self = m.userId === user.id;
+              const self = m.userId === selfId;
               return (
                 <SettingRow key={m.userId}>
                   <UserAvatar name={m.displayName} userId={m.userId} avatar={m.avatar} size={mobile ? 36 : 30} />
@@ -339,7 +362,7 @@ function SpaceSettingsBody({
         </SettingGroup>
       )}
 
-      {isOwner && !local && (
+      {isOwner && people && (
         <SettingGroup
           heading="Add people"
           description={addStatus ? <StatusText status={{ tone: "error", text: addStatus }} /> : undefined}
@@ -387,7 +410,7 @@ function SpaceSettingsBody({
         </SettingGroup>
       )}
 
-      {members !== null && !local && (
+      {members !== null && people && (
         <div ref={leaveRef}>
           <SettingGroup>
             <SettingItem

@@ -206,9 +206,21 @@ export type PasskeyInfo = {
 /** Another account, as listed to pick space members. */
 export type DirectoryUser = { id: string; username: string; displayName: string; avatar?: string };
 
+// The Android app paired with a server manages people there: account and
+// member requests go through its engine (/api/local/remote/…, which adds the
+// device token) instead of to the local engine. AuthGate switches it.
+let remoteAccounts = false;
+
+/** Sends account and member requests to the paired server (Android app). */
+export function setRemoteAccounts(on: boolean): void {
+  remoteAccounts = on;
+}
+
+const accountPath = (path: string) => (remoteAccounts ? `/api/local/remote/${path.slice("/api/".length)}` : path);
+
 /** URL of a user's profile picture; the version makes each upload a new URL. */
 export function avatarUrl(userId: string, version: string): string {
-  return `/api/users/${encodeURIComponent(userId)}/avatar?v=${encodeURIComponent(version)}`;
+  return accountPath(`/api/users/${encodeURIComponent(userId)}/avatar?v=${encodeURIComponent(version)}`);
 }
 
 export type AdminUser = AuthUser & {
@@ -269,7 +281,8 @@ export type LocalSyncStatus =
   | {
       connected: true;
       server: string;
-      user: { username: string; displayName: string };
+      /** The paired server account (id and role: "admin"/"member", "" from older engines). */
+      user: { id: string; username: string; displayName: string; role: string };
       device: { id: string; name: string };
       revoked: boolean;
       syncing: boolean;
@@ -316,7 +329,12 @@ function parseLocalSync(data: unknown): LocalSyncStatus | null {
   return {
     connected: true,
     server,
-    user: { username: user.username, displayName: isString(user.displayName) ? user.displayName : user.username },
+    user: {
+      id: isString(user.id) ? user.id : "",
+      username: user.username,
+      displayName: isString(user.displayName) ? user.displayName : user.username,
+      role: isString(user.role) ? user.role : "",
+    },
     device: { id: device.id, name: device.name },
     revoked: data.revoked === true,
     syncing: data.syncing === true,
@@ -884,7 +902,7 @@ export const api = {
     request<void>(`/api/me/passkeys/${encodeURIComponent(id)}`, json("PATCH", { name })),
   removePasskey: (id: string) => request<void>(`/api/me/passkeys/${encodeURIComponent(id)}`, json("DELETE")),
   /** Active accounts, to add as space members. */
-  listUsers: () => request<{ users: DirectoryUser[] }>("/api/users"),
+  listUsers: () => request<{ users: DirectoryUser[] }>(accountPath("/api/users")),
 
   // --- Paired devices (the Android app; server build) ---
   /** A new pairing code; earlier unused codes stop working. */
@@ -908,17 +926,17 @@ export const api = {
     parsed(parseLocalSync(await request<unknown>("/api/local/sync", json("DELETE"))), "the app"),
 
   // --- Administration (admins only) ---
-  adminListUsers: () => request<{ users: AdminUser[] }>("/api/admin/users"),
+  adminListUsers: () => request<{ users: AdminUser[] }>(accountPath("/api/admin/users")),
   adminUpdateUser: (id: string, input: { role?: UserRole; disabled?: boolean }) =>
-    request<{ user: AuthUser }>(`/api/admin/users/${id}`, json("PATCH", input)),
+    request<{ user: AuthUser }>(accountPath(`/api/admin/users/${id}`), json("PATCH", input)),
   /** Single-use link (24h) adding a passkey to the account. */
   adminCreateRecovery: (id: string) =>
-    request<{ url: string; expiresAt: string }>(`/api/admin/users/${id}/recovery`, json("POST", {})),
-  adminListInvites: () => request<{ invites: AdminInvite[] }>("/api/admin/invites"),
+    request<{ url: string; expiresAt: string }>(accountPath(`/api/admin/users/${id}/recovery`), json("POST", {})),
+  adminListInvites: () => request<{ invites: AdminInvite[] }>(accountPath("/api/admin/invites")),
   /** Single-use signup link (7 days); the URL is only returned here. */
   adminCreateInvite: (role: UserRole) =>
-    request<{ url: string; id: string; expiresAt: string }>("/api/admin/invites", json("POST", { role })),
-  adminDeleteInvite: (id: string) => request<void>(`/api/admin/invites/${id}`, json("DELETE")),
+    request<{ url: string; id: string; expiresAt: string }>(accountPath("/api/admin/invites"), json("POST", { role })),
+  adminDeleteInvite: (id: string) => request<void>(accountPath(`/api/admin/invites/${id}`), json("DELETE")),
 
   // --- Spaces and members ---
   listSpaces: () => request<{ spaces: SpaceInfo[] }>("/api/spaces"),
@@ -928,13 +946,13 @@ export const api = {
     request<SpaceInfo>(`/api/spaces/${id}`, json("PATCH", input)),
   /** Deletes the space with all its vaults and notes (owners only). */
   deleteSpace: (id: string) => request<void>(`/api/spaces/${id}`, json("DELETE")),
-  listMembers: (id: string) => request<{ members: SpaceMember[] }>(`/api/spaces/${id}/members`),
+  listMembers: (id: string) => request<{ members: SpaceMember[] }>(accountPath(`/api/spaces/${id}/members`)),
   /** Adds an existing user or changes their role (owners only). */
   setMember: (id: string, userId: string, role: SpaceRole) =>
-    request<{ members: SpaceMember[] }>(`/api/spaces/${id}/members/${userId}`, json("PUT", { role })),
+    request<{ members: SpaceMember[] }>(accountPath(`/api/spaces/${id}/members/${userId}`), json("PUT", { role })),
   removeMember: (id: string, userId: string) =>
-    request<void>(`/api/spaces/${id}/members/${userId}`, json("DELETE")),
-  leaveSpace: (id: string) => request<void>(`/api/spaces/${id}/members/me`, json("DELETE")),
+    request<void>(accountPath(`/api/spaces/${id}/members/${userId}`), json("DELETE")),
+  leaveSpace: (id: string) => request<void>(accountPath(`/api/spaces/${id}/members/me`), json("DELETE")),
 };
 
 export type MetadataConfig = {

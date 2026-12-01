@@ -20,8 +20,9 @@ let lastCategory: SettingsCategoryId = "general";
 
 /** Desktop settings dialog: category sidebar + the shared section pages. */
 export default function SettingsPanel({ open, onClose, colorScheme, onColorSchemeChange }: Props) {
-  const { user, local } = useAuth();
-  const nav = useMemo(() => settingsNav(user.role, "desktop", local), [user.role, local]);
+  const { user, local, remote } = useAuth();
+  const remoteRole = remote?.role ?? null;
+  const nav = useMemo(() => settingsNav(user.role, "desktop", local, remoteRole), [user.role, local, remoteRole]);
   const [active, setActive] = useState<SettingsCategoryId>(lastCategory);
   useAndroidBack(onClose, open);
 

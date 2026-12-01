@@ -71,6 +71,7 @@ import {
   setBlockSelectMode,
   type BlockSelectState,
 } from "./editor/blockSelect";
+import { clickBelowPlugin } from "./editor/clickBelow";
 import { computeMention, insertMention, mentionCandidates, mentionPlugin, type MentionState } from "./editor/mention";
 import { inlineCodeTypingPlugin, startInlineCode } from "./editor/inlineCode";
 import { CALLOUT_INSERT_TYPES, calloutIconSvg, calloutLabel, calloutPlugins, insertCalloutCommand, type CalloutType } from "./editor/callout";
@@ -1737,6 +1738,9 @@ const MilkdownEditor = forwardRef<MilkdownEditorHandle, MilkdownEditorProps>(
       crepe.editor.use($prose(() => mentionPlugin({ onChange: applyMention, onKey: onMentionKey })));
       // Block selection mode (toolbar button).
       crepe.editor.use($prose(() => blockSelectPlugin(setBlockSel)));
+      // A click into the empty part of the note goes to a line under the
+      // content (a new note: right under the title), not into the title.
+      crepe.editor.use($prose(() => clickBelowPlugin));
 
       // Mobile slash commands: track when the caret types "/query" and surface
       // it to React (falling back to null when the trigger is gone), so the

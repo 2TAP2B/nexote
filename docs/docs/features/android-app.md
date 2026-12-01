@@ -26,7 +26,7 @@ A new folder starts with an empty Default vault. A folder that already holds Nex
 
 Everything in the interface works on the phone alone: notes, the editor, journal, tags, search, collections, [Quick notes](./quick-notes) and threads, images, PDFs and note history. **Open** on a PDF shows it in the phone's PDF viewer.
 
-- **Accounts:** there is no sign-in. The app has one local user, so sign-out, passkeys, invites, members and sharing are hidden, and so is git sync.
+- **Accounts:** there is no sign-in. The app has one local user, so sign-out, passkeys and git sync are hidden. Paired with a server, the app manages people there: see [People and members](#people-and-members).
 - **AI and voice memos:** the phone connects to your AI and speech-to-text endpoints directly. The addresses in **Settings › AI** must be reachable from the phone, for example in the home network or over Tailscale. See [AI](./ai).
 - **Sharing to Nexote:** in the share menu of another app, **Nexote** opens Quick notes with the shared text or link in the composer and shared images attached. Nothing is posted until you send it.
 - **Back button:** Back closes the open sheet, dialog or settings page first, then returns to the note pane, then to the previous note. With nothing left to go back to, it leaves the app.
@@ -70,12 +70,21 @@ The first sync after pairing merges both sides; nothing is deleted. The phone's 
 
 A space someone shares with you on the server shows up in the app's space switcher like on the server, with the same role, and works offline too:
 
-- **Editor:** you read and change its notes, folders and collections on the phone, and the changes sync like those in your own spaces (a note changed on both sides keeps the server's version and gets an offline copy next to it). The space itself and its vaults belong to its owner: renaming them, adding or deleting vaults and managing members happen on the server, and the app refuses them.
+- **Editor:** you read and change its notes, folders and collections on the phone, and the changes sync like those in your own spaces (a note changed on both sides keeps the server's version and gets an offline copy next to it). The space itself and its vaults belong to its owner: renaming them and adding or deleting vaults happen on the server, and the app refuses them.
 - **Viewer:** the space is read-only on the phone, as on the server. Only your own bookmarks and shortcuts in it sync back.
 
 When the owner changes your role, the app follows at the next sync. If you were an editor with changes the server hadn't received yet and are now a viewer, those changes are saved as "*title* (offline copy)" in your own space instead, in a folder named "*space* (offline copies)" in your first vault, and the shared note shows the server's version.
 
 When the owner removes you from the space or deletes it, the app removes its copy at the next sync. Nothing is deleted on the server. Notes you changed or added on the phone that hadn't synced yet are saved first, the same way, as offline copies in your own space (with their images), so they reach your account. A vault the owner deletes from a shared space is handled the same way. Only the server's own answer counts: when the server can't be reached, or runs an older version that doesn't sync shared spaces, the app leaves its copies alone.
+
+### People and members
+
+While the app is paired, it manages people on the server, as your server account and with its rights. These pages need a connection; the server checks every change, as in the browser.
+
+- **Space members:** in a space's settings (long-press the space in the space pane, or **Space settings**), the owner sees the members, changes their roles (Owner, Editor, Viewer), removes them and adds people with an account on the server. Members of a space shared with you see the member list and can leave the space. The app syncs right after a change, so roles and member counts arrive on the phone. Without a pairing, the space settings say that pairing is needed to share a space.
+- **Users (admins):** if your server account is an admin, **Settings › Users** appears: the server's accounts with their roles, deactivating and reactivating them, recovery links, and invite links for new people. Invite and recovery links point to the server; copy them and send them privately.
+
+Spaces you create on the phone reach the server with the next sync; add members once they are there.
 
 ## Your files
 

@@ -25,8 +25,9 @@ type Props = {
 /** Mobile settings: a list of categories, each opening the shared section page. */
 export default function MobileSettings({ open, onClose, colorScheme, onColorSchemeChange }: Props) {
   const { theme } = useTheme();
-  const { user, local } = useAuth();
-  const NAV = useMemo(() => settingsNav(user.role, "mobile", local), [user.role, local]);
+  const { user, local, remote } = useAuth();
+  const remoteRole = remote?.role ?? null;
+  const NAV = useMemo(() => settingsNav(user.role, "mobile", local, remoteRole), [user.role, local, remoteRole]);
   const CATEGORIES = NAV.flatMap((group) => group.categories);
   const [page, setPage] = useState<SettingsCategoryId | null>(null);
   // Back leaves a page for the list first, then closes settings.

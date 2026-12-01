@@ -62,6 +62,8 @@ func (h *Handler) syncRoutes(mux *http.ServeMux) {
 	route("PUT /api/sync/scopes/{scope}/lists", h.syncListsRoute)
 	route("POST /api/sync/done", h.syncDoneRoute)
 	route("GET /api/sync/events", h.syncEventsRoute)
+	// Accounts and members as the device's user (sync_remote.go).
+	route("/api/sync/remote/{path...}", syncRemoteRoute(h.remoteRoutes()))
 }
 
 // writeSyncError maps a primitive's error to a status and code.

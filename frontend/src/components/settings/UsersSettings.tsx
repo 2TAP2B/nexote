@@ -32,7 +32,9 @@ type FreshLink = { title: string; url: string; expiresAt: string };
 
 /** Admins: accounts, invite links, recovery links. */
 export function UsersSettings() {
-  const { user: me } = useAuth();
+  const { user, remote } = useAuth();
+  // The Android app manages the paired server's accounts: "you" is that account.
+  const meId = remote?.id ?? user.id;
   const [users, setUsers] = useState<AdminUser[] | null>(null);
   const [invites, setInvites] = useState<AdminInvite[] | null>(null);
   const [status, setStatus] = useState<Status | null>(null);
@@ -124,12 +126,15 @@ export function UsersSettings() {
         </SettingItem>
       </SettingGroup>
 
-      <SettingGroup heading="Accounts">
+      <SettingGroup
+        heading="Accounts"
+        description={remote ? "The accounts on the server this device is paired with. Changes need a connection." : undefined}
+      >
         {users === null ? (
           <SettingItem name="Loading…" />
         ) : (
           users.map((u) => {
-            const self = u.id === me.id;
+            const self = u.id === meId;
             const details = [
               `@${u.username}`,
               `${u.passkeys} passkey${u.passkeys === 1 ? "" : "s"}`,

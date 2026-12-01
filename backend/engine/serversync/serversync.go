@@ -66,6 +66,8 @@ type User struct {
 	ID          string `json:"id"`
 	Username    string `json:"username"`
 	DisplayName string `json:"displayName"`
+	// Role on the server ("admin" or "member"; "" from older servers).
+	Role string `json:"role,omitempty"`
 }
 
 // Device is this device's entry on the server.

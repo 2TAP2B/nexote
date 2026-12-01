@@ -2,18 +2,25 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { api, ApiError, AUTH_REQUIRED_EVENT, type AuthUser } from "@/lib/api";
+import { api, ApiError, AUTH_REQUIRED_EVENT, setRemoteAccounts, type AuthUser } from "@/lib/api";
+import { useLocalSync } from "@/lib/local-sync";
 import { isAndroidApp } from "@/lib/app-info";
 import { offlineOutboxCount } from "@/lib/offline-db";
 import { AuthErrorScreen, AuthSplash, LoginScreen, SetupScreen } from "./AuthScreens";
 import { isDifferentAccount, readLastUser, rememberUser, wipeUserData } from "./session";
 
+/** The server account the Android app is paired with (local mode). */
+export type RemoteAccount = { id: string; role: "admin" | "member" };
+
 export type AuthContextValue = {
   user: AuthUser;
   /** Local mode (the Android app's on-device engine): the only account is
-   *  always signed in. No sign-out, passkeys, other accounts, members or
-   *  anything else that needs a server. */
+   *  always signed in. No sign-out, passkeys or anything else that needs a
+   *  server, except what `remote` brings. */
   local: boolean;
+  /** Local mode paired with a server: users (admins) and space members are
+   *  managed there, through the engine (api.ts routes those requests). */
+  remote: RemoteAccount | null;
   /** Ends the session, removes the account's data from this device and
    *  returns to the login screen. Rejects with the server's message. */
   logout: () => Promise<void>;
@@ -194,9 +201,16 @@ export function AuthGate({ children }: { children: ReactNode }) {
     window.location.assign("/");
   }, []);
 
+  // Android app paired with a server: people and members are managed there.
+  const [remote, setRemote] = useState<RemoteAccount | null>(null);
+  const onRemote = useCallback((next: RemoteAccount | null) => {
+    setRemoteAccounts(next !== null);
+    setRemote((prev) => (prev?.id === next?.id && prev?.role === next?.role ? prev : next));
+  }, []);
+
   const value = useMemo<AuthContextValue | null>(
-    () => (user ? { user, local, logout, refresh: recheck } : null),
-    [user, local, logout, recheck],
+    () => (user ? { user, local, remote: local ? remote : null, logout, refresh: recheck } : null),
+    [user, local, remote, logout, recheck],
   );
 
   switch (phase.kind) {
@@ -211,9 +225,25 @@ export function AuthGate({ children }: { children: ReactNode }) {
     case "ready":
       return (
         <AuthContext.Provider value={value}>
+          {local && <RemoteAccountWatcher onChange={onRemote} />}
           {children}
           {overlayOrigin !== null && <LoginScreen overlay origin={overlayOrigin} onSignedIn={resume} />}
         </AuthContext.Provider>
       );
   }
+}
+
+// Local mode only: follows the engine's server connection (the shared
+// local-sync poll) and reports the paired account, null when unpaired or
+// the server revoked the device.
+function RemoteAccountWatcher({ onChange }: { onChange: (remote: RemoteAccount | null) => void }) {
+  const { status } = useLocalSync();
+  const id = status?.connected && !status.revoked ? status.user.id : "";
+  const role = status?.connected && !status.revoked ? status.user.role : "";
+  useEffect(() => {
+    // An engine from before this feature reports no id: nothing to manage.
+    onChange(id ? { id, role: role === "admin" ? "admin" : "member" } : null);
+  }, [id, role, onChange]);
+  useEffect(() => () => onChange(null), [onChange]);
+  return null;
 }

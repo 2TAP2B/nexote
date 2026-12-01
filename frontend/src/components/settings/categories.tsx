@@ -78,6 +78,9 @@ export type SettingsCategory = {
    *  build (the app's engine has one account, no passkeys, no git sync and
    *  no paired devices). */
   serverOnly?: boolean;
+  /** A serverOnly page the Android app shows while paired with a server,
+   *  run against that server (admin checks use the server role). */
+  remoteOk?: boolean;
   /** Only in the Android app's build. */
   appOnly?: boolean;
 };
@@ -98,7 +101,7 @@ const SETTINGS_NAV: SettingsNav = [
       // picture are for the other members, the rest is passkeys and sign-out.
       { id: "account", label: "Account", icon: UserRound, Section: AccountSettings, serverOnly: true },
       { id: "devices", label: "Devices", icon: Smartphone, Section: DevicesSettings, serverOnly: true },
-      { id: "users", label: "Users", icon: Users, Section: UsersSettings, adminOnly: true, serverOnly: true },
+      { id: "users", label: "Users", icon: Users, Section: UsersSettings, adminOnly: true, serverOnly: true, remoteOk: true },
     ],
   },
   {
@@ -129,17 +132,25 @@ const SETTINGS_NAV: SettingsNav = [
 
 /** Settings navigation for the desktop sidebar and the mobile list: admin
  *  pages only for admins, keyboard pages only with a keyboard, server pages
- *  not in local mode, app pages only in the app. */
-export function settingsNav(role: UserRole, platform: "desktop" | "mobile", local: boolean): SettingsNav {
+ *  not in local mode (unless `remoteOk` and the app is paired: `remoteRole`
+ *  is the paired account's server role), app pages only in the app. */
+export function settingsNav(
+  role: UserRole,
+  platform: "desktop" | "mobile",
+  local: boolean,
+  remoteRole: UserRole | null = null,
+): SettingsNav {
   return SETTINGS_NAV.map((group) => ({
     ...group,
-    categories: group.categories.filter(
-      (c) =>
-        (role === "admin" || !c.adminOnly) &&
+    categories: group.categories.filter((c) => {
+      const remote = Boolean(c.remoteOk && (local || isAndroidApp) && remoteRole);
+      return (
+        ((remote ? remoteRole : role) === "admin" || !c.adminOnly) &&
         (platform === "desktop" || !c.desktopOnly) &&
-        (!(local || isAndroidApp) || !c.serverOnly) &&
-        (isAndroidApp || !c.appOnly),
-    ),
+        (!(local || isAndroidApp) || !c.serverOnly || remote) &&
+        (isAndroidApp || !c.appOnly)
+      );
+    }),
   })).filter((group) => group.categories.length > 0);
 }
 

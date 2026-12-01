@@ -9,14 +9,16 @@ import (
 )
 
 // Handler serves the page's routes: GET and DELETE /api/local/sync, POST
-// /api/local/sync/pair and /api/local/sync/now. The engine mounts it behind
-// its secret cookie.
+// /api/local/sync/pair and /api/local/sync/now, and the account proxy
+// /api/local/remote/ (remote.go). The engine mounts it behind its secret
+// cookie.
 func (s *Service) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/local/sync", s.handleStatus)
 	mux.HandleFunc("DELETE /api/local/sync", s.handleDisconnect)
 	mux.HandleFunc("POST /api/local/sync/pair", s.handlePair)
 	mux.HandleFunc("POST /api/local/sync/now", s.handleSyncNow)
+	mux.HandleFunc("/api/local/remote/{path...}", s.handleRemote)
 	return mux
 }
 
@@ -63,8 +65,12 @@ type disconnectedStatus struct {
 }
 
 type statusUser struct {
+	// ID and Role on the server: the page marks "you" in member lists and
+	// shows Settings › Users to admins.
+	ID          string `json:"id"`
 	Username    string `json:"username"`
 	DisplayName string `json:"displayName"`
+	Role        string `json:"role,omitempty"`
 }
 
 type connectedStatus struct {
@@ -85,7 +91,7 @@ func (s *Service) statusBody(c *credentials) any {
 	return connectedStatus{
 		Connected:  true,
 		Server:     c.Server,
-		User:       statusUser{Username: c.User.Username, DisplayName: c.User.DisplayName},
+		User:       statusUser{ID: c.User.ID, Username: c.User.Username, DisplayName: c.User.DisplayName, Role: c.User.Role},
 		Device:     c.Device,
 		Revoked:    c.Revoked,
 		syncStatus: s.syncStatus(),

@@ -33,10 +33,12 @@ type syncUser struct {
 	ID          string `json:"id"`
 	Username    string `json:"username"`
 	DisplayName string `json:"displayName"`
+	// Role on the server: the app shows Settings › Users to admins.
+	Role accounts.Role `json:"role"`
 }
 
 func toSyncUser(u *accounts.User) syncUser {
-	return syncUser{ID: u.ID, Username: u.Username, DisplayName: u.DisplayName}
+	return syncUser{ID: u.ID, Username: u.Username, DisplayName: u.DisplayName, Role: u.Role}
 }
 
 // pairingURL is the link a pairing QR code encodes. The code sits in the
