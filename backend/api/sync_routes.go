@@ -15,9 +15,10 @@ import (
 // authenticate). Every route wraps one sync primitive for the device's
 // user. Errors carry a "code" next to the usual "error" text, so the app
 // can tell a stale expectation ("conflict", retried next round) from a
-// change the server won't make ("refused", left as it is).
+// change the server won't make ("refused", left as it is: also a change
+// the user's role doesn't allow, e.g. a viewer's note).
 //
-//	GET    /api/sync/structure                        → SyncStructure
+//	GET    /api/sync/structure[?shared=1]             → SyncStructure (shared=1: with the spaces shared with the user)
 //	PUT    /api/sync/prefs                            {key: value} → 204
 //	PUT    /api/sync/spaces/{id}                      SyncSpace → 204
 //	DELETE /api/sync/spaces/{id}                      → 204
@@ -97,11 +98,17 @@ func syncDecode(w http.ResponseWriter, r *http.Request, dst any) bool {
 	return true
 }
 
+// syncStructureRoute lists the user's own spaces, and those shared with
+// them when the device asks with ?shared=1: older apps don't, and would
+// take a shared space for one of their own.
 func (h *Handler) syncStructureRoute(w http.ResponseWriter, r *http.Request) {
 	s, err := h.SyncStructure(currentUser(r).ID)
 	if err != nil {
 		writeSyncError(w, err)
 		return
+	}
+	if r.URL.Query().Get("shared") != "1" {
+		s = s.ownedOnly()
 	}
 	s.Device = &SyncDevice{LastSyncAt: currentDevice(r).LastSyncAt}
 	writeJSON(w, http.StatusOK, s)
@@ -245,8 +252,10 @@ const syncEventsHeartbeat = 20 * time.Second
 // Events, so the app syncs within moments instead of at its next poll. The
 // changes this device's own sync wrote are left out (announcing them would
 // only make it sync again for nothing); another device's are sent, so a
-// second phone's edits reach this one at once. Each heartbeat re-checks the
-// token, so an unpaired device's stream ends.
+// second phone's edits reach this one at once. The audience is the web
+// stream's: changes in spaces shared with the user (or a change to their
+// membership) arrive too. Each heartbeat re-checks the token, so an
+// unpaired device's stream ends.
 func (h *Handler) syncEventsRoute(w http.ResponseWriter, r *http.Request) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
@@ -272,6 +281,11 @@ func (h *Handler) syncEventsRoute(w http.ResponseWriter, r *http.Request) {
 			return
 		case e := <-sub.ch:
 			if e.FromSync && e.DeviceID == self {
+				continue
+			}
+			// Presence (someone is typing) is ephemeral: anything sent here
+			// makes the phone sync, and nothing changed.
+			if e.Type == "presence" {
 				continue
 			}
 			data, err := json.Marshal(e)

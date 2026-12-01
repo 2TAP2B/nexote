@@ -44,6 +44,18 @@ type side interface {
 // errRevoked: the server refused the device token.
 var errRevoked = errors.New("This device was disconnected on the server. Pair it again to keep syncing.")
 
+// mirror keeps the device's copies of the spaces shared with the account
+// (local only, see api.Handler.SyncMirrorSpace): the server alone changes
+// their structure, so these only go one way.
+type mirror interface {
+	// MirrorSpace creates or updates a copy, or moves a space between the
+	// user's own and the copies when their role changed (Role owner).
+	MirrorSpace(ctx context.Context, s api.SyncSpace) error
+	MirrorVault(ctx context.Context, v api.SyncVault) error
+	DropVault(ctx context.Context, id string) error
+	DropSpace(ctx context.Context, id string) error
+}
+
 // localSide is the engine's own data, as its local user.
 type localSide struct {
 	h    *api.Handler
@@ -101,6 +113,18 @@ func (l localSide) ChangeFolders(_ context.Context, scope string, change api.Syn
 func (l localSide) PutLists(_ context.Context, scope string, lists api.SyncLists) error {
 	return l.h.SyncPutLists(l.user, scope, lists)
 }
+func (l localSide) MirrorSpace(_ context.Context, s api.SyncSpace) error {
+	return l.h.SyncMirrorSpace(l.user, s)
+}
+func (l localSide) MirrorVault(_ context.Context, v api.SyncVault) error {
+	return l.h.SyncMirrorVault(l.user, v)
+}
+func (l localSide) DropVault(_ context.Context, id string) error {
+	return l.h.SyncDropVault(l.user, id)
+}
+func (l localSide) DropSpace(_ context.Context, id string) error {
+	return l.h.SyncDropSpace(l.user, id)
+}
 
 // remoteSide is the server's sync API with the device token.
 type remoteSide struct {
@@ -145,9 +169,11 @@ func attachmentPath(scope, path string) string {
 	return scopePath(scope) + "/attachments/" + strings.Join(parts, "/")
 }
 
+// Structure asks for the spaces shared with the user too (servers before
+// shared-space sync ignore that and say so by leaving Shared unset).
 func (r remoteSide) Structure(ctx context.Context) (api.SyncStructure, error) {
 	var s api.SyncStructure
-	err := r.do(ctx, http.MethodGet, "/api/sync/structure", nil, &s)
+	err := r.do(ctx, http.MethodGet, "/api/sync/structure?shared=1", nil, &s)
 	return s, err
 }
 func (r remoteSide) PutPrefs(ctx context.Context, prefs map[string]string) error {

@@ -70,6 +70,8 @@ Your journal and the [Notepad](./quick-notes) (by default) are personal: they be
 
 A space that you are not a member of does not exist for you: the server answers with "not found".
 
+Members can work in the same note at the same time: Nexote shows who is editing, and combines changes to different lines instead of overwriting them. See [Editing the same note together](./sync-and-offline#editing-the-same-note-together).
+
 ### Members
 
 In the space settings, owners add people by searching existing accounts and give them the Editor or Viewer role. Owners can change roles (Owner, Editor, Viewer) and remove members. Deactivated accounts cannot be added.

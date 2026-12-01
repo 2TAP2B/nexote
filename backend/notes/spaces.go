@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -48,6 +49,29 @@ type Space struct {
 	CreatedBy string        `json:"createdBy"`
 	CreatedAt time.Time     `json:"createdAt"`
 	Members   []SpaceMember `json:"members"`
+	// Shared marks the Android engine's copy of a space that someone else
+	// owns on the paired server account. Its only member is the local
+	// user, with their role on the server (editor or viewer), so every
+	// role check treats it like on the server; it has no local owner.
+	Shared *SharedSpace `json:"shared,omitempty"`
+}
+
+// SharedSpace is what a device knows about the people of a space shared
+// with its account (display names, for showing only).
+type SharedSpace struct {
+	// Owner is the space's owner on the server.
+	Owner string `json:"owner"`
+	// Members are all members on the server, the owner and the user
+	// included.
+	Members []string `json:"members,omitempty"`
+}
+
+// Equal reports whether two descriptions say the same.
+func (s *SharedSpace) Equal(o *SharedSpace) bool {
+	if s == nil || o == nil {
+		return s == o
+	}
+	return s.Owner == o.Owner && slices.Equal(s.Members, o.Members)
 }
 
 // RoleOf returns the user's role in the space, if they are a member.
@@ -72,7 +96,7 @@ func (s Space) owners() int {
 
 var (
 	// ErrLastOwner is returned when a change would leave a space without
-	// an owner.
+	// an owner (or a shared copy without its member).
 	ErrLastOwner = errors.New("a space needs at least one owner")
 	// ErrInvalidSpaceName is returned for empty or overlong names.
 	ErrInvalidSpaceName = errors.New("space names are 1–64 characters")
@@ -228,6 +252,74 @@ func (r *SpaceRegistry) Rekey(oldID, newID string) error {
 	return r.save(next)
 }
 
+// CreateShared adds the device's copy of a space someone else owns on the
+// paired server (see Space.Shared), with the server's id, name, icon and
+// creation time; userID is its only member, with role (editor or viewer).
+func (r *SpaceRegistry) CreateShared(id, name, icon string, createdAt time.Time, userID string, role SpaceRole, shared SharedSpace) (Space, error) {
+	if !validID(id) {
+		return Space{}, fmt.Errorf("invalid space id %q", id)
+	}
+	if role != SpaceEditor && role != SpaceViewer {
+		return Space{}, fmt.Errorf("a shared space needs the role editor or viewer, not %q", role)
+	}
+	name, err := cleanSpaceName(name)
+	if err != nil {
+		return Space{}, err
+	}
+	now := time.Now().UTC()
+	if createdAt.IsZero() {
+		createdAt = now
+	}
+	shared.Members = slices.Clone(shared.Members)
+	s := Space{
+		ID:        id,
+		Name:      name,
+		Icon:      icon,
+		CreatedAt: createdAt,
+		Members:   []SpaceMember{{UserID: userID, Role: role, AddedAt: now}},
+		Shared:    &shared,
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, existing := range r.spaces {
+		if existing.ID == id {
+			return Space{}, ErrSpaceExists
+		}
+	}
+	if err := r.save(append(cloneSpaces(r.spaces), s)); err != nil {
+		return Space{}, err
+	}
+	return cloneSpace(s), nil
+}
+
+// SetShared makes a space the device's copy of a space shared with the
+// account, or updates the copy (shared non-nil: userID keeps only their own
+// membership, with role editor or viewer), or makes it the user's own space
+// again (shared nil: they became an owner on the server).
+func (r *SpaceRegistry) SetShared(id, userID string, role SpaceRole, shared *SharedSpace) (Space, error) {
+	if shared == nil {
+		role = SpaceOwner
+	} else if role != SpaceEditor && role != SpaceViewer {
+		return Space{}, fmt.Errorf("a shared space needs the role editor or viewer, not %q", role)
+	}
+	return r.mutate(id, func(s *Space) error {
+		at := slices.IndexFunc(s.Members, func(m SpaceMember) bool { return m.UserID == userID })
+		if at < 0 {
+			return ErrNotFound
+		}
+		s.Members[at].Role = role
+		if shared == nil {
+			s.Shared = nil
+			return nil
+		}
+		s.Members = []SpaceMember{s.Members[at]}
+		cp := *shared
+		cp.Members = slices.Clone(cp.Members)
+		s.Shared = &cp
+		return nil
+	})
+}
+
 // Update changes a space's name and/or icon (nil leaves a field as is).
 func (r *SpaceRegistry) Update(id string, name, icon *string) (Space, error) {
 	var clean string
@@ -311,7 +403,8 @@ func (r *SpaceRegistry) mutate(id string, fn func(*Space) error) (Space, error) 
 		if err := fn(&next[i]); err != nil {
 			return Space{}, err
 		}
-		if next[i].owners() == 0 {
+		// A shared copy has no local owner; its member stands in for one.
+		if s := next[i]; s.owners() == 0 && (s.Shared == nil || len(s.Members) == 0) {
 			return Space{}, ErrLastOwner
 		}
 		if err := r.save(next); err != nil {
@@ -353,6 +446,11 @@ func cleanSpaceName(name string) (string, error) {
 
 func cloneSpace(s Space) Space {
 	s.Members = append([]SpaceMember(nil), s.Members...)
+	if s.Shared != nil {
+		shared := *s.Shared
+		shared.Members = slices.Clone(shared.Members)
+		s.Shared = &shared
+	}
 	return s
 }
 

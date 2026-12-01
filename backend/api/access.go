@@ -158,9 +158,10 @@ type forbidden string
 func (f forbidden) Error() string { return string(f) }
 
 const (
-	errReadOnly  = forbidden("you can only view this space")
-	errOwnerOnly = forbidden("only an owner of this space can do that")
-	errAdminOnly = forbidden("only an admin can do that")
+	errReadOnly     = forbidden("you can only view this space")
+	errOwnerOnly    = forbidden("only an owner of this space can do that")
+	errAdminOnly    = forbidden("only an admin can do that")
+	errSharedVaults = forbidden("this space is shared with you: only its owner can change its vaults, on the server")
 )
 
 func isForbidden(err error) bool {
@@ -209,6 +210,31 @@ func (h *Handler) vaultAccess(user *accounts.User, vaultID string, need notes.Sp
 		return notes.VaultMeta{}, err
 	}
 	if _, _, err := h.spaceAccess(user, v.SpaceID, need); err != nil {
+		return notes.VaultMeta{}, err
+	}
+	return v, nil
+}
+
+// vaultsAccess returns the space after checking the user may change its
+// vaults (create, rename, icon): editors may, except in the engine's copy
+// of a space shared with the account (local mode). Its vaults come from
+// the server, whose sync leaves them to the space's owners, so a vault
+// made or renamed here could never reach it.
+func (h *Handler) vaultsAccess(user *accounts.User, spaceID string) (notes.Space, notes.SpaceRole, error) {
+	space, role, err := h.spaceAccess(user, spaceID, notes.SpaceEditor)
+	if err == nil && space.Shared != nil {
+		return space, role, errSharedVaults
+	}
+	return space, role, err
+}
+
+// vaultStructureAccess is vaultsAccess for an existing vault.
+func (h *Handler) vaultStructureAccess(user *accounts.User, vaultID string) (notes.VaultMeta, error) {
+	v, err := h.Registry.Get(vaultID)
+	if err != nil {
+		return notes.VaultMeta{}, err
+	}
+	if _, _, err := h.vaultsAccess(user, v.SpaceID); err != nil {
 		return notes.VaultMeta{}, err
 	}
 	return v, nil

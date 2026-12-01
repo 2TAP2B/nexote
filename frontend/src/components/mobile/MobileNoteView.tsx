@@ -9,6 +9,7 @@ import type { MilkdownEditorHandle, AIConfig } from "@/components/MilkdownEditor
 import AICommandPanel from "@/components/AICommandPanel";
 import { ActionMenu, anchorBelow, type MenuAnchor } from "@/components/ActionMenu";
 import ItemHero from "@/components/collections/ItemHero";
+import { EditingNowBar } from "@/components/EditingNow";
 import { useItemActions } from "@/components/collections/useItemActions";
 import RawMarkdownTextarea from "@/components/RawMarkdownTextarea";
 import { SyncDot } from "@/components/SyncDot";
@@ -364,6 +365,7 @@ export default function MobileNoteView({
           } as React.CSSProperties
         }
       >
+        <EditingNowBar noteId={activeNote.id} />
         {!rawMode && <ItemHero note={activeNote} variant="mobile" />}
         {rawMode ? (
           <RawMarkdownTextarea

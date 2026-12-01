@@ -20,11 +20,27 @@ type spacePayload struct {
 	Role        notes.SpaceRole `json:"role"`
 	MemberCount int             `json:"memberCount"`
 	CreatedAt   time.Time       `json:"createdAt"`
+	// SharedBy (Android app only): the space is the device's copy of a space
+	// this owner shared with the paired account. Its vaults come from the
+	// server, so the app offers no vault creation or renaming there.
+	SharedBy string `json:"sharedBy,omitempty"`
 }
 
 func toSpacePayload(s notes.Space, userID string) spacePayload {
 	role, _ := s.RoleOf(userID)
-	return spacePayload{ID: s.ID, Name: s.Name, Icon: s.Icon, Role: role, MemberCount: len(s.Members), CreatedAt: s.CreatedAt}
+	count := len(s.Members)
+	p := spacePayload{ID: s.ID, Name: s.Name, Icon: s.Icon, Role: role, CreatedAt: s.CreatedAt}
+	if s.Shared != nil {
+		// The engine's copy of a shared space has only the local user; the
+		// server's members say it is shared.
+		count = max(count, len(s.Shared.Members))
+		p.SharedBy = s.Shared.Owner
+		if p.SharedBy == "" {
+			p.SharedBy = "someone"
+		}
+	}
+	p.MemberCount = count
+	return p
 }
 
 func memberIDs(s notes.Space) []string {

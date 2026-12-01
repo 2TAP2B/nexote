@@ -16,16 +16,21 @@ import (
 
 // Sync primitives. The Android app's engine mirrors the user's account:
 // the spaces they own with their vaults and collection definitions, the
-// personal stores journal and home, and the account prefs. Both sides
-// expose the same operations on Handler, taking the acting user's id: the
-// server's /api/sync/ routes (sync_routes.go) wrap them for a paired
-// device's user, the engine calls them directly for its local user. The
-// sync algorithm itself lives in the engine (package serversync).
+// spaces shared with them (as editor or viewer), the personal stores
+// journal and home, and the account prefs. Both sides expose the same
+// operations on Handler, taking the acting user's id: the server's
+// /api/sync/ routes (sync_routes.go) wrap them for a paired device's user,
+// the engine calls them directly for its local user. The sync algorithm
+// itself lives in the engine (package serversync).
 //
-// Only spaces the user owns are in scope (shared spaces where they are an
-// editor or viewer are not synced); anything else is notes.ErrNotFound.
-// Mutations publish the usual events, marked FromSync so the engine doesn't
-// take its own writes for local changes.
+// Roles as on the web (access.go): reading a space takes a viewer,
+// changing notes, attachments, folders and collection definitions an
+// editor, and the space itself and its vaults stay with its owners. A space
+// the user isn't a member of is notes.ErrNotFound, a role too low for the
+// change ErrSyncRefused. The engine keeps its copies of shared spaces with
+// local-only primitives (SyncMirrorSpace and friends). Mutations publish
+// the usual events, marked FromSync so the engine doesn't take its own
+// writes for local changes.
 
 // ErrSyncConflict means the item changed since the caller's last look (the
 // expected content hash doesn't match): the caller re-reads and retries in
@@ -96,13 +101,24 @@ type SyncManifest struct {
 	Refs []string `json:"refs"`
 }
 
-// SyncSpace, SyncVault and SyncStructure describe what the user owns.
+// SyncSpace, SyncVault and SyncStructure describe what the user can open.
 type SyncSpace struct {
 	ID        string    `json:"id"`
 	Name      string    `json:"name"`
 	Icon      string    `json:"icon,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
+	// Role is the user's role in the space; "" (older servers, which list
+	// only owned spaces) means owner.
+	Role notes.SpaceRole `json:"role,omitempty"`
+	// Owner and Members name the people of a space shared with the user
+	// (display names; Members includes the owner and the user), for the
+	// device's copy. Empty for the user's own spaces.
+	Owner   string   `json:"owner,omitempty"`
+	Members []string `json:"members,omitempty"`
 }
+
+// Owned reports whether the space is the user's own (they are an owner).
+func (s SyncSpace) Owned() bool { return s.Role == "" || s.Role == notes.SpaceOwner }
 
 type SyncVault struct {
 	ID      string `json:"id"`
@@ -113,16 +129,49 @@ type SyncVault struct {
 }
 
 type SyncStructure struct {
-	// Spaces are the owned spaces, oldest first; Vaults their vaults in
-	// registry order.
+	// Spaces are the user's spaces: the owned ones first, then those shared
+	// with them, each oldest first. Vaults are their vaults in registry
+	// order.
 	Spaces []SyncSpace `json:"spaces"`
 	Vaults []SyncVault `json:"vaults"`
 	// Collections are the collection definitions per space id.
 	Collections map[string][]notes.CollectionMeta `json:"collections"`
 	// Prefs are the account prefs (accounts.PrefKeys).
 	Prefs map[string]string `json:"prefs"`
+	// Shared is set when Spaces include the spaces shared with the user.
+	// Without it (older servers, or a device that didn't ask) the
+	// structure says nothing about shared spaces: their absence is no
+	// sign of a revoked share.
+	Shared bool `json:"shared,omitempty"`
 	// Device is the asking device's sync record (server only).
 	Device *SyncDevice `json:"device,omitempty"`
+}
+
+// ownedOnly leaves out the spaces shared with the user, for devices that
+// don't ask for them (older apps would take them for their own).
+func (s SyncStructure) ownedOnly() SyncStructure {
+	owned := map[string]bool{}
+	spaces := []SyncSpace{}
+	for _, sp := range s.Spaces {
+		if sp.Owned() {
+			owned[sp.ID] = true
+			spaces = append(spaces, sp)
+		}
+	}
+	vaults := []SyncVault{}
+	for _, v := range s.Vaults {
+		if owned[v.SpaceID] {
+			vaults = append(vaults, v)
+		}
+	}
+	cols := map[string][]notes.CollectionMeta{}
+	for id, c := range s.Collections {
+		if owned[id] {
+			cols[id] = c
+		}
+	}
+	s.Spaces, s.Vaults, s.Collections, s.Shared = spaces, vaults, cols, false
+	return s
 }
 
 // SyncDevice is what the server remembers of a device's syncs. A device
@@ -157,16 +206,31 @@ func (h *Handler) syncAccount(userID string) (*accounts.User, error) {
 	return &u, nil
 }
 
-// ownedSpace returns the space if the user owns it, else notes.ErrNotFound.
-func (h *Handler) ownedSpace(userID, spaceID string) (notes.Space, error) {
+// syncSpace returns the space after checking the user's role in it is at
+// least need: a space they aren't a member of is notes.ErrNotFound, a lower
+// role ErrSyncRefused.
+func (h *Handler) syncSpace(userID, spaceID string, need notes.SpaceRole) (notes.Space, error) {
 	s, err := h.Spaces.Get(spaceID)
 	if err != nil {
 		return notes.Space{}, notes.ErrNotFound
 	}
-	if role, ok := s.RoleOf(userID); !ok || role != notes.SpaceOwner {
+	role, ok := s.RoleOf(userID)
+	if !ok {
 		return notes.Space{}, notes.ErrNotFound
 	}
+	switch {
+	case need == notes.SpaceOwner && role != notes.SpaceOwner:
+		return notes.Space{}, refused("only an owner of space %q can do that", s.Name)
+	case need == notes.SpaceEditor && !role.CanWrite():
+		return notes.Space{}, refused("you can only view space %q", s.Name)
+	}
 	return s, nil
+}
+
+// ownedSpace returns the space if the user owns it (changes to the space
+// and its vaults).
+func (h *Handler) ownedSpace(userID, spaceID string) (notes.Space, error) {
+	return h.syncSpace(userID, spaceID, notes.SpaceOwner)
 }
 
 // ownedVault returns the vault if the user owns its space.
@@ -181,13 +245,29 @@ func (h *Handler) ownedVault(userID, vaultID string) (notes.VaultMeta, error) {
 	return v, nil
 }
 
-// syncStore returns the store of a scope: a personal store or a vault of an
-// owned space.
-func (h *Handler) syncStore(userID, scope string) (*notes.Store, error) {
+// contentNeed is the role a step on a space's contents needs. The engine
+// (local mode) applies the server's state to its copies of shared spaces
+// whatever the user's role there: the device's own edits go through the
+// REST routes, whose role checks keep a viewer's copy read-only.
+func (h *Handler) contentNeed(need notes.SpaceRole) notes.SpaceRole {
+	if h.localUserID != "" {
+		return notes.SpaceViewer
+	}
+	return need
+}
+
+// syncStore returns the store of a scope after checking the user's role is
+// at least need: a personal store, or a vault of a space they own or that
+// is shared with them.
+func (h *Handler) syncStore(userID, scope string, need notes.SpaceRole) (*notes.Store, error) {
 	if kind, ok := personalVaults[scope]; ok {
 		return h.personalStore(userID, kind)
 	}
-	if _, err := h.ownedVault(userID, scope); err != nil {
+	v, err := h.Registry.Get(scope)
+	if err != nil {
+		return nil, notes.ErrNotFound
+	}
+	if _, err := h.syncSpace(userID, v.SpaceID, h.contentNeed(need)); err != nil {
 		return nil, err
 	}
 	return h.Registry.Store(scope)
@@ -237,21 +317,34 @@ func (h *Handler) SubscribeEvents(userID string) (<-chan NoteEvent, func()) {
 
 // --- structure ---
 
-// SyncStructure returns the spaces the user owns, their vaults and
+// SyncStructure returns the spaces the user owns and those shared with
+// them (with their role and, for shared ones, the people), their vaults and
 // collection definitions, and the account prefs.
 func (h *Handler) SyncStructure(userID string) (SyncStructure, error) {
 	u, err := h.syncAccount(userID)
 	if err != nil {
 		return SyncStructure{}, err
 	}
-	out := SyncStructure{Spaces: []SyncSpace{}, Vaults: []SyncVault{}, Collections: map[string][]notes.CollectionMeta{}, Prefs: map[string]string{}}
-	owned := map[string]bool{}
-	for _, s := range h.Spaces.ForUser(userID) {
-		if role, _ := s.RoleOf(userID); role != notes.SpaceOwner {
-			continue
+	out := SyncStructure{Spaces: []SyncSpace{}, Vaults: []SyncVault{}, Collections: map[string][]notes.CollectionMeta{}, Prefs: map[string]string{}, Shared: true}
+	spaces := h.Spaces.ForUser(userID)
+	// Owned spaces first: the oldest of them is the account's default, the
+	// one the engine aligns its own with.
+	shared := func(s notes.Space) int {
+		if role, _ := s.RoleOf(userID); role == notes.SpaceOwner {
+			return 0
 		}
-		owned[s.ID] = true
-		out.Spaces = append(out.Spaces, SyncSpace{ID: s.ID, Name: s.Name, Icon: s.Icon, CreatedAt: s.CreatedAt})
+		return 1
+	}
+	slices.SortStableFunc(spaces, func(a, b notes.Space) int { return shared(a) - shared(b) })
+	listed := map[string]bool{}
+	for _, s := range spaces {
+		role, _ := s.RoleOf(userID)
+		sp := SyncSpace{ID: s.ID, Name: s.Name, Icon: s.Icon, CreatedAt: s.CreatedAt, Role: role}
+		if role != notes.SpaceOwner {
+			sp.Owner, sp.Members = h.spacePeople(s)
+		}
+		listed[s.ID] = true
+		out.Spaces = append(out.Spaces, sp)
 		// The definitions are read as they are: h.collections would create
 		// a Collections vault (with a new id) for a space whose vaults are
 		// still on their way.
@@ -270,7 +363,7 @@ func (h *Handler) SyncStructure(userID string) (SyncStructure, error) {
 		return SyncStructure{}, err
 	}
 	for _, v := range vaults {
-		if owned[v.SpaceID] {
+		if listed[v.SpaceID] {
 			out.Vaults = append(out.Vaults, SyncVault{ID: v.ID, SpaceID: v.SpaceID, Name: v.Name, Icon: v.Icon, Type: v.Type})
 		}
 	}
@@ -280,6 +373,31 @@ func (h *Handler) SyncStructure(userID string) (SyncStructure, error) {
 		}
 	}
 	return out, nil
+}
+
+// spacePeople names a space's owner and members (display names) for a
+// member's device. The engine's copy of a shared space knows them from the
+// server.
+func (h *Handler) spacePeople(s notes.Space) (string, []string) {
+	if s.Shared != nil {
+		return s.Shared.Owner, slices.Clone(s.Shared.Members)
+	}
+	owner, members := "", make([]string, 0, len(s.Members))
+	for _, m := range s.Members {
+		u, err := h.Accounts.User(m.UserID)
+		if err != nil {
+			continue
+		}
+		name := u.DisplayName
+		if name == "" {
+			name = u.Username
+		}
+		members = append(members, name)
+		if m.Role == notes.SpaceOwner && (owner == "" || m.UserID == s.CreatedBy) {
+			owner = name
+		}
+	}
+	return owner, members
 }
 
 // SyncPutSpace creates the space with its id, or renames it / changes its
@@ -341,6 +459,12 @@ func (h *Handler) SyncPutVault(userID, deviceID string, in SyncVault) error {
 	if _, err := h.ownedSpace(userID, in.SpaceID); err != nil {
 		return err
 	}
+	return h.putVault(userID, deviceID, in)
+}
+
+// putVault is SyncPutVault once the caller checked the user may change the
+// space's vaults.
+func (h *Handler) putVault(userID, deviceID string, in SyncVault) error {
 	existing, err := h.Registry.Get(in.ID)
 	if err != nil {
 		// Names are unique per space: a vault of the same name made on the
@@ -361,7 +485,7 @@ func (h *Handler) SyncPutVault(userID, deviceID string, in SyncVault) error {
 	}
 	if existing.SpaceID != in.SpaceID {
 		// Someone else's vault id says nothing about it to this user.
-		if _, err := h.ownedSpace(userID, existing.SpaceID); err != nil {
+		if _, err := h.syncSpace(userID, existing.SpaceID, notes.SpaceViewer); err != nil {
 			return notes.ErrNotFound
 		}
 		return refused("vault %q belongs to another space", existing.Name)
@@ -424,8 +548,10 @@ func (h *Handler) SyncDeleteVault(userID, deviceID, vaultID string) error {
 	return nil
 }
 
+// spaceCollectionRegistry returns a space's collection definitions for a
+// change: like on the web, editors may change them.
 func (h *Handler) spaceCollectionRegistry(userID, spaceID string) (*notes.CollectionRegistry, error) {
-	if _, err := h.ownedSpace(userID, spaceID); err != nil {
+	if _, err := h.syncSpace(userID, spaceID, h.contentNeed(notes.SpaceEditor)); err != nil {
 		return nil, err
 	}
 	return notes.NewCollectionRegistry(filepath.Join(h.home, "spaces", spaceID))
@@ -466,6 +592,130 @@ func (h *Handler) SyncDeleteCollection(userID, deviceID, spaceID, id string) err
 	return nil
 }
 
+// --- the engine's copies of spaces shared with the account (local only) ---
+
+// localOnly refuses the engine's own primitives on a server.
+func (h *Handler) localOnly() error {
+	if h.localUserID == "" {
+		return refused("only the app's engine keeps copies of shared spaces")
+	}
+	return nil
+}
+
+// sharedCopy returns the engine's copy of a space shared with the account.
+func (h *Handler) sharedCopy(userID, spaceID string) (notes.Space, error) {
+	s, err := h.syncSpace(userID, spaceID, notes.SpaceViewer)
+	if err != nil {
+		return notes.Space{}, err
+	}
+	if s.Shared == nil {
+		return notes.Space{}, refused("space %q is the user's own", s.Name)
+	}
+	return s, nil
+}
+
+// SyncMirrorSpace keeps the engine's copy of a space shared with the
+// account in line with the server's in (name, icon, the user's role there,
+// the people): it creates the copy or updates it, turns one of the user's
+// own spaces into a copy (no longer an owner on the server) or, for role
+// owner, a copy into the user's own space (made an owner there).
+func (h *Handler) SyncMirrorSpace(userID string, in SyncSpace) error {
+	if err := h.localOnly(); err != nil {
+		return err
+	}
+	role := in.Role
+	shared := &notes.SharedSpace{Owner: in.Owner, Members: in.Members}
+	if in.Owned() {
+		role, shared = notes.SpaceOwner, nil
+	}
+	s, err := h.Spaces.Get(in.ID)
+	if err != nil {
+		if shared == nil {
+			return refused("space %q isn't shared with the account", in.Name)
+		}
+		if _, err := h.Spaces.CreateShared(in.ID, in.Name, in.Icon, in.CreatedAt, userID, role, *shared); err != nil {
+			return refused("space %q: %v", in.Name, err)
+		}
+		h.publishSyncSpaces(userID, "", in.ID)
+		return nil
+	}
+	have, ok := s.RoleOf(userID)
+	if !ok {
+		return notes.ErrNotFound
+	}
+	changed := false
+	if have != role || !s.Shared.Equal(shared) {
+		if _, err := h.Spaces.SetShared(in.ID, userID, role, shared); err != nil {
+			return refused("space %q: %v", in.Name, err)
+		}
+		changed = true
+	}
+	if s.Name != in.Name || s.Icon != in.Icon {
+		if _, err := h.Spaces.Update(in.ID, &in.Name, &in.Icon); err != nil {
+			return refused("space %q: %v", in.Name, err)
+		}
+		changed = true
+	}
+	if changed {
+		h.publishSyncSpaces(userID, "", in.ID)
+	}
+	return nil
+}
+
+// SyncMirrorVault creates a vault of a shared copy with the server's id, or
+// renames it / changes its icon / sets its type.
+func (h *Handler) SyncMirrorVault(userID string, in SyncVault) error {
+	if err := h.localOnly(); err != nil {
+		return err
+	}
+	if _, err := h.sharedCopy(userID, in.SpaceID); err != nil {
+		return err
+	}
+	return h.putVault(userID, "", in)
+}
+
+// SyncDropVault removes a vault of a shared copy with its files (the
+// engine keeps what wasn't synced first). A missing vault counts as
+// removed.
+func (h *Handler) SyncDropVault(userID, vaultID string) error {
+	if err := h.localOnly(); err != nil {
+		return err
+	}
+	v, err := h.Registry.Get(vaultID)
+	if err != nil {
+		return nil
+	}
+	if _, err := h.sharedCopy(userID, v.SpaceID); err != nil {
+		return err
+	}
+	if err := h.Registry.DeleteWithSpace(vaultID); err != nil && !errors.Is(err, notes.ErrNotFound) {
+		return err
+	}
+	h.publishSyncSpaces(userID, "", v.SpaceID)
+	return nil
+}
+
+// SyncDropSpace removes a shared copy with its vaults and files (the
+// engine keeps what wasn't synced first). A missing space counts as
+// removed.
+func (h *Handler) SyncDropSpace(userID, spaceID string) error {
+	if err := h.localOnly(); err != nil {
+		return err
+	}
+	s, err := h.Spaces.Get(spaceID)
+	if err != nil {
+		return nil
+	}
+	if _, err := h.sharedCopy(userID, spaceID); err != nil {
+		return err
+	}
+	if err := h.removeSpace(s); err != nil {
+		return err
+	}
+	h.Events.publish(NoteEvent{Type: "spaces-change", SpaceID: spaceID, FromSync: true}, map[string]bool{userID: true})
+	return nil
+}
+
 // SyncPutPrefs merges account prefs (unknown keys are dropped).
 func (h *Handler) SyncPutPrefs(userID string, prefs map[string]string) error {
 	patch := map[string]string{}
@@ -485,7 +735,7 @@ func (h *Handler) SyncPutPrefs(userID string, prefs map[string]string) error {
 
 // SyncManifest returns the state of one scope.
 func (h *Handler) SyncManifest(userID, scope string) (SyncManifest, error) {
-	store, err := h.syncStore(userID, scope)
+	store, err := h.syncStore(userID, scope, notes.SpaceViewer)
 	if err != nil {
 		return SyncManifest{}, err
 	}
@@ -523,7 +773,7 @@ func (h *Handler) SyncManifest(userID, scope string) (SyncManifest, error) {
 
 // SyncGetNote returns a note with its complete frontmatter.
 func (h *Handler) SyncGetNote(userID, scope, id string) (SyncNote, error) {
-	store, err := h.syncStore(userID, scope)
+	store, err := h.syncStore(userID, scope, notes.SpaceViewer)
 	if err != nil {
 		return SyncNote{}, err
 	}
@@ -544,7 +794,7 @@ func (h *Handler) SyncGetNote(userID, scope, id string) (SyncNote, error) {
 // that already has the new content counts as written. Overwrites keep the
 // previous version in the note's history.
 func (h *Handler) SyncPutNote(userID, deviceID, scope string, note SyncNote, expect string) (SyncNoteInfo, error) {
-	store, err := h.syncStore(userID, scope)
+	store, err := h.syncStore(userID, scope, notes.SpaceEditor)
 	if err != nil {
 		return SyncNoteInfo{}, err
 	}
@@ -570,7 +820,7 @@ func (h *Handler) SyncPutNote(userID, deviceID, scope string, note SyncNote, exp
 // SyncDeleteNote deletes a note if it still has the content hash expect.
 // A missing note counts as deleted.
 func (h *Handler) SyncDeleteNote(userID, deviceID, scope, id, expect string) error {
-	store, err := h.syncStore(userID, scope)
+	store, err := h.syncStore(userID, scope, notes.SpaceEditor)
 	if err != nil {
 		return err
 	}
@@ -594,7 +844,7 @@ func (h *Handler) SyncDeleteNote(userID, deviceID, scope, id, expect string) err
 // SyncReadAttachment, SyncWriteAttachment and SyncDeleteAttachment handle
 // images and PDFs by their path in the store.
 func (h *Handler) SyncReadAttachment(userID, scope, path string) ([]byte, error) {
-	store, err := h.syncStore(userID, scope)
+	store, err := h.syncStore(userID, scope, notes.SpaceViewer)
 	if err != nil {
 		return nil, err
 	}
@@ -609,7 +859,7 @@ func (h *Handler) SyncReadAttachment(userID, scope, path string) ([]byte, error)
 }
 
 func (h *Handler) SyncWriteAttachment(userID, scope, path string, data []byte) error {
-	store, err := h.syncStore(userID, scope)
+	store, err := h.syncStore(userID, scope, notes.SpaceEditor)
 	if err != nil {
 		return err
 	}
@@ -617,7 +867,7 @@ func (h *Handler) SyncWriteAttachment(userID, scope, path string, data []byte) e
 }
 
 func (h *Handler) SyncDeleteAttachment(userID, scope, path string) error {
-	store, err := h.syncStore(userID, scope)
+	store, err := h.syncStore(userID, scope, notes.SpaceEditor)
 	if err != nil {
 		return err
 	}
@@ -632,7 +882,7 @@ func (h *Handler) SyncDeleteAttachment(userID, scope, path string) error {
 
 // SyncChangeFolders creates folders, removes empty ones and sets labels.
 func (h *Handler) SyncChangeFolders(userID, deviceID, scope string, change SyncFolderChange) error {
-	store, err := h.syncStore(userID, scope)
+	store, err := h.syncStore(userID, scope, notes.SpaceEditor)
 	if err != nil {
 		return err
 	}
@@ -658,9 +908,10 @@ func (h *Handler) SyncChangeFolders(userID, deviceID, scope string, change SyncF
 	return nil
 }
 
-// SyncPutLists replaces the user's bookmarks and/or shortcuts in a scope.
+// SyncPutLists replaces the user's bookmarks and/or shortcuts in a scope
+// (they are personal, so a viewer keeps their own too).
 func (h *Handler) SyncPutLists(userID, scope string, lists SyncLists) error {
-	store, err := h.syncStore(userID, scope)
+	store, err := h.syncStore(userID, scope, notes.SpaceViewer)
 	if err != nil {
 		return err
 	}
@@ -770,6 +1021,11 @@ func (h *Handler) rekeyVault(userID, oldID, newID string) error {
 	oldURL, newURL := "/api/vaults/"+oldID+"/", "/api/vaults/"+newID+"/"
 	scopes := []string{"journal", "home"}
 	for _, s := range h.Spaces.ForUser(userID) {
+		// The engine's copies of shared spaces hold the server's notes as
+		// they are; it changes nothing there.
+		if s.Shared != nil {
+			continue
+		}
 		vaults, err := h.Registry.ListSpace(s.ID)
 		if err != nil {
 			return err

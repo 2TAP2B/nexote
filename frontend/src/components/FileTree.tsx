@@ -279,7 +279,7 @@ export default function FileTree({
     openDaily,
     renameFolder,
   } = useNotes();
-  const { canEditSpace, canEditVault } = useCanEdit();
+  const { canEditSpace, canEditVault, canChangeVaults } = useCanEdit();
   // Folder open/closed state, per vault ("<vaultId>:<path>": two vaults may
   // both have a "Projects" folder), persisted so a reload restores the same
   // tree shape. Hydrated synchronously via the state initializer (several
@@ -830,26 +830,32 @@ export default function FileTree({
             icon: <FolderPlus size={14} />,
             onClick: () => openFolderDialog(""),
           },
-          {
-            label: "Rename vault",
-            icon: <Edit3 size={14} />,
-            onClick: () => {
-              beginRename({ id: `vault:${vaultId}`, value: vaultName });
-            },
-          },
-          {
-            label: "Pick icon",
-            icon: <Settings2 size={14} />,
-            onClick: () => {
-              setNoteIconPicker(null);
-              setVaultIconPicker({ vaultId, x: e.clientX, y: e.clientY });
-            },
-          },
+          // The Android app's copy of a shared space: notes yes, the vault
+          // itself comes from the server.
+          ...(canChangeVaults()
+            ? [
+                {
+                  label: "Rename vault",
+                  icon: <Edit3 size={14} />,
+                  onClick: () => {
+                    beginRename({ id: `vault:${vaultId}`, value: vaultName });
+                  },
+                },
+                {
+                  label: "Pick icon",
+                  icon: <Settings2 size={14} />,
+                  onClick: () => {
+                    setNoteIconPicker(null);
+                    setVaultIconPicker({ vaultId, x: e.clientX, y: e.clientY });
+                  },
+                },
+              ]
+            : []),
         ],
         title: vaultName,
       });
     },
-    [create, openFolderDialog, canEditVault],
+    [create, openFolderDialog, canEditVault, canChangeVaults],
   );
 
   // Close icon picker on outside mousedown (not click — the opening

@@ -4,17 +4,27 @@ The server holds the only copy of the notes that counts. Browsers stay in sync w
 
 ## Live updates
 
-Every open Nexote tab keeps a server-sent event connection to `/api/events`. The server sends three kinds of events:
+Every open Nexote tab keeps a server-sent event connection to `/api/events`. The server sends these kinds of events:
 
 | Event | Sent when | What the browser does |
 | --- | --- | --- |
 | `note-change` | A note was saved | Reloads the note if it is open and the server has another version of it (newer, or older from a phone with a slow clock). A note you typed in during the last 1.5 seconds is left alone. |
 | `tree-change` | Notes or folders were created, moved or deleted | Reloads the note list of that vault. |
 | `spaces-change` | Spaces, members or vaults changed | Reloads spaces and vaults. |
+| `presence` | Someone types in a note (at most every 8 seconds) | Shows "*Name* is editing" at the top of that note for about 20 seconds. Nothing is stored. |
 
 Events only go to people who can see the vault or space; changes to your journal and personal Notepad go only to you. If the connection drops, the browser reconnects after a few seconds.
 
 A reverse proxy in front of Nexote must not buffer this stream. See [Reverse proxy and https](../guide/getting-started#reverse-proxy-and-https).
+
+### Editing the same note together
+
+Several people can have the same note open in a shared space. Each save says which version it was based on; when someone else saved in between, the server refuses it, and Nexote combines both versions line by line:
+
+- **Different lines** (or paragraphs) changed: both changes are kept and saved together. Your editor shows the combined text as soon as you pause typing.
+- **The same lines** (or neighbouring ones) changed by both: the note keeps the other person's text, your version is saved as a new note "*Title* (conflict copy)" next to it, and a message tells you so. Nothing is lost; every earlier version is also in the note's history.
+
+This is not character-by-character live editing: you see the other person's changes when they pause (about a second after their last keystroke) and you pause too.
 
 ## Offline use
 

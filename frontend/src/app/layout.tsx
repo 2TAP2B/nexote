@@ -4,6 +4,7 @@ import { ThemeProvider } from "next-themes";
 import { isAndroidApp } from "@/lib/app-info";
 import OfflineStatus from "@/lib/offline-status";
 import ServiceWorkerRegister from "@/components/ServiceWorkerRegister";
+import NoticeToast from "@/components/NoticeToast";
 import "./globals.css";
 
 // Inter for the app shell UI, Lora for editor headings (serif gives notes a
@@ -81,6 +82,7 @@ export default function RootLayout({
           {/* The offline indicator reports the service worker's sync; the
               Android app has neither (its engine is on the device). */}
           {!isAndroidApp && <OfflineStatus />}
+          <NoticeToast />
           <ServiceWorkerRegister />
         </ThemeProvider>
       </body>

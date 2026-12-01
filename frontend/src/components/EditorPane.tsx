@@ -35,6 +35,7 @@ import { ActionMenu, anchorBelow, type MenuAnchor } from "@/components/ActionMen
 import AICommandPanel from "@/components/AICommandPanel";
 import { CollectionBadge } from "@/components/collections/CollectionArt";
 import ItemHero from "@/components/collections/ItemHero";
+import { EditingNowBar } from "@/components/EditingNow";
 import { useItemActions } from "@/components/collections/useItemActions";
 import NoteHistoryPanel from "@/components/NoteHistoryPanel";
 import RawMarkdownTextarea from "@/components/RawMarkdownTextarea";
@@ -637,6 +638,7 @@ export default function EditorPane({
             } as React.CSSProperties
           }
         >
+          <EditingNowBar noteId={activeNote.id} />
           {!rawMode && <ItemHero note={activeNote} variant="desktop" />}
           {rawMode ? (
             <RawMarkdownTextarea

@@ -240,8 +240,8 @@ func (s *Service) loop(events <-chan api.NoteEvent) {
 				continue
 			}
 			// The sync's own writes publish events too; only the user's
-			// edits count.
-			if ev.FromSync {
+			// edits count (presence, someone typing, changes nothing).
+			if ev.FromSync || ev.Type == "presence" {
 				continue
 			}
 			sc.mu.Lock()
@@ -353,7 +353,8 @@ func (s *Service) syncOnce(ctx context.Context, c *credentials) (*run, error) {
 		local = s.localHook(local)
 	}
 	r := &run{ctx: ctx, local: local, remote: remote, st: st, now: s.now,
-		rekey: func(spaces, vaults map[string]string) error { return h.SyncRekey(user, spaces, vaults) }}
+		mirror: localSide{h: h, user: user},
+		rekey:  func(spaces, vaults map[string]string) error { return h.SyncRekey(user, spaces, vaults) }}
 	save := func() error {
 		if cur, err := s.current(); err != nil || cur == nil || cur.Token != c.Token {
 			return errStopped
@@ -393,9 +394,11 @@ func (s *Service) syncOnce(ctx context.Context, c *credentials) (*run, error) {
 			return r, err
 		}
 	}
-	// Scopes that no longer exist on the device keep no base.
+	// Scopes that no longer exist on the device keep no base. A copy of a
+	// shared space left alone this run (see run.idle) keeps its base: it
+	// tells what the device changed there.
 	live := map[string]bool{}
-	for _, scope := range scopes {
+	for _, scope := range append(scopes, r.idle...) {
 		live[scope] = true
 	}
 	for id := range st.Scopes {

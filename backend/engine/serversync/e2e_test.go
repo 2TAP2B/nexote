@@ -1,6 +1,7 @@
 package serversync
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -12,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -142,10 +144,35 @@ type world struct {
 	server     *peer
 	phone      *peer
 	srv        *httptest.Server
+	front      *front
 	svc        *Service
 	host       *MemoryHost
 	serverHome string
 	phoneHome  string
+}
+
+// front serves the server's routes to the phone; a test may put a filter
+// in front of them (an older server, an outage).
+type front struct {
+	next   http.Handler
+	mu     sync.Mutex
+	filter func(w http.ResponseWriter, r *http.Request) bool // true: answered
+}
+
+func (f *front) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	filter := f.filter
+	f.mu.Unlock()
+	if filter != nil && filter(w, r) {
+		return
+	}
+	f.next.ServeHTTP(w, r)
+}
+
+func (f *front) set(filter func(w http.ResponseWriter, r *http.Request) bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.filter = filter
 }
 
 func newWorld(t *testing.T) *world {
@@ -173,7 +200,8 @@ func newWorld(t *testing.T) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(sh.Routes())
+	fr := &front{next: sh.Routes()}
+	srv := httptest.NewServer(fr)
 	t.Cleanup(srv.Close)
 
 	phoneHome := t.TempDir()
@@ -202,6 +230,7 @@ func newWorld(t *testing.T) *world {
 		server:     &peer{t: t, h: sh, routes: sh.Routes(), user: u.ID, session: session},
 		phone:      &peer{t: t, h: ph, routes: ph.Routes(), user: ph.LocalUserID()},
 		srv:        srv,
+		front:      fr,
 		svc:        svc,
 		host:       host,
 		serverHome: serverHome,
@@ -589,42 +618,518 @@ func TestVaultsAndSpacesTravelBothWays(t *testing.T) {
 	w.expectInSync()
 }
 
-func TestServerScopeIsOwnedSpacesOnly(t *testing.T) {
+// --- spaces shared with the account ---
+
+// addUser adds another server account with a session, driven through the
+// server's routes like the paired user.
+func (w *world) addUser(name, display string) *peer {
+	w.t.Helper()
+	u, err := accounts.NewUser(name, display, accounts.RoleMember)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	if u, err = w.server.h.Accounts.CreateUser(u); err != nil {
+		w.t.Fatal(err)
+	}
+	session, _, err := w.server.h.Accounts.CreateSession(u.ID, "test")
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return &peer{t: w.t, h: w.server.h, routes: w.server.routes, user: u.ID, session: session}
+}
+
+// share has owner create a space and share it with the paired user in
+// role; it returns the space and its notes vault.
+func (w *world) share(owner *peer, name string, role notes.SpaceRole) (string, string) {
+	w.t.Helper()
+	var sp struct {
+		ID string `json:"id"`
+	}
+	owner.call("POST", "/api/spaces", map[string]string{"name": name}, &sp)
+	w.setRole(owner, sp.ID, role)
+	vaults, err := w.server.h.Registry.ListSpace(sp.ID)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	for _, v := range vaults {
+		if v.Type == "" {
+			return sp.ID, v.ID
+		}
+	}
+	w.t.Fatal("the shared space has no notes vault")
+	return "", ""
+}
+
+func (w *world) setRole(owner *peer, space string, role notes.SpaceRole) {
+	w.t.Helper()
+	owner.call("PUT", "/api/spaces/"+space+"/members/"+w.server.user, map[string]string{"role": string(role)}, nil)
+}
+
+// remote is the server's sync API with the phone's token.
+func (w *world) remote() remoteSide {
+	w.t.Helper()
+	c, err := w.svc.current()
+	if err != nil || c == nil {
+		w.t.Fatalf("not paired: %v", err)
+	}
+	server, err := ParseServer(c.Server)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return remoteSide{s: w.svc, server: server, token: c.Token}
+}
+
+// phoneRoles returns the role the phone's own API reports for a space and
+// a vault ("" when it doesn't list them) and the space's member count.
+func (w *world) phoneRoles(space, vault string) (spaceRole, vaultRole string, members int) {
+	w.t.Helper()
+	var spaces struct {
+		Spaces []struct {
+			ID          string `json:"id"`
+			Role        string `json:"role"`
+			MemberCount int    `json:"memberCount"`
+		} `json:"spaces"`
+	}
+	w.phone.call("GET", "/api/spaces", nil, &spaces)
+	for _, s := range spaces.Spaces {
+		if s.ID == space {
+			spaceRole, members = s.Role, s.MemberCount
+		}
+	}
+	var vaults struct {
+		Vaults []struct {
+			ID   string `json:"id"`
+			Role string `json:"role"`
+		} `json:"vaults"`
+	}
+	w.phone.call("GET", "/api/vaults", nil, &vaults)
+	for _, v := range vaults.Vaults {
+		if v.ID == vault {
+			vaultRole = v.Role
+		}
+	}
+	return spaceRole, vaultRole, members
+}
+
+// keptCopies returns the notes in the user's own first vault titled
+// "<title> (offline copy)", checking they sit in the shared space's folder.
+func (w *world) keptCopies(p *peer, spaceName, title string) []api.SyncNote {
+	w.t.Helper()
+	own := w.server.vault("")
+	var out []api.SyncNote
+	for _, id := range p.notesTitled(own, title+" (offline copy)") {
+		n, _ := p.note(own, id)
+		if !strings.HasPrefix(n.Meta.Path, spaceName+" (offline copies)") {
+			w.t.Errorf("offline copy %q in folder %q", n.Meta.Title, n.Meta.Path)
+		}
+		out = append(out, n)
+	}
+	return out
+}
+
+func TestSpacesOutsideTheAccountStayOnTheServer(t *testing.T) {
 	w := newWorld(t)
-	bob, err := accounts.NewUser("bob", "Bob", accounts.RoleMember)
+	bob := w.addUser("bob", "Bob")
+	var sp struct {
+		ID string `json:"id"`
+	}
+	bob.call("POST", "/api/spaces", map[string]string{"name": "Bob's private"}, &sp)
+	vaults, _ := w.server.h.Registry.ListSpace(sp.ID)
+	if _, err := w.remote().Manifest(context.Background(), vaults[0].ID); !errors.Is(err, notes.ErrNotFound) {
+		t.Errorf("manifest of a vault in someone else's space: %v, want not found", err)
+	}
+	s, err := w.remote().Structure(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if bob, err = w.server.h.Accounts.CreateUser(bob); err != nil {
-		t.Fatal(err)
-	}
-	shared, err := w.server.h.Spaces.Create("Bob's", "", bob.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := w.server.h.Spaces.SetMember(shared.ID, w.server.user, notes.SpaceEditor); err != nil {
-		t.Fatal(err)
-	}
-	vault, err := w.server.h.Registry.Create("Shared notes", "", shared.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	c, _ := w.svc.current()
-	server, _ := ParseServer(c.Server)
-	remote := remoteSide{s: w.svc, server: server, token: c.Token}
-	if _, err := remote.Manifest(context.Background(), vault.ID); !errors.Is(err, notes.ErrNotFound) {
-		t.Errorf("manifest of a vault in a space the user only edits: %v, want not found", err)
-	}
-	s, err := remote.Structure(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(js(s), shared.ID) {
-		t.Error("the structure lists a space the user doesn't own")
+	if strings.Contains(js(s), sp.ID) {
+		t.Error("the structure lists a space the user isn't a member of")
 	}
 	w.sync()
-	if _, err := w.phone.h.Registry.Get(vault.ID); err == nil {
-		t.Error("a shared vault reached the phone")
+	if _, err := w.phone.h.Spaces.Get(sp.ID); err == nil {
+		t.Error("someone else's space reached the phone")
+	}
+	w.expectInSync()
+}
+
+func TestSharedSpaceAsEditorSyncsBothWays(t *testing.T) {
+	w := newWorld(t)
+	bob := w.addUser("bob", "Bob")
+	space, sv := w.share(bob, "Bob's", notes.SpaceEditor)
+	plan := bob.createNote(sv, "Plan", "Work", "v1\n")
+	w.sync()
+
+	if n, ok := w.phone.note(sv, plan); !ok || n.Body != "v1\n" || n.Meta.Path != "Work" {
+		t.Fatalf("the shared note on the phone: %v %+v", ok, n)
+	}
+	if sr, vr, members := w.phoneRoles(space, sv); sr != "editor" || vr != "editor" || members != 2 {
+		t.Errorf("phone reports space role %q, vault role %q, %d members; want editor, editor, 2", sr, vr, members)
+	}
+	var shared api.SyncSpace
+	for _, s := range w.phone.structure().Spaces {
+		if s.ID == space {
+			shared = s
+		}
+	}
+	if shared.Owner != "Bob" || shared.Name != "Bob's" {
+		t.Errorf("the phone's copy: %+v", shared)
+	}
+	if got := w.phone.vault(""); got != w.server.vault("") {
+		t.Errorf("the phone's own first vault is %s, want %s", got, w.server.vault(""))
+	}
+	w.expectInSync()
+
+	// Notes travel both ways.
+	w.phone.updateNote(sv, plan, "Plan", "v2 from the phone\n")
+	idea := w.phone.createNote(sv, "Idea", "", "written on the phone\n")
+	w.sync()
+	if n, _ := w.server.note(sv, plan); n.Body != "v2 from the phone\n" {
+		t.Errorf("the phone's edit on the server: %q", n.Body)
+	}
+	if _, ok := bob.note(sv, idea); !ok {
+		t.Error("the phone's new note didn't reach the shared space")
+	}
+	bob.updateNote(sv, plan, "Plan", "v3 from Bob\n")
+	w.sync()
+	if n, _ := w.phone.note(sv, plan); n.Body != "v3 from Bob\n" {
+		t.Errorf("Bob's edit on the phone: %q", n.Body)
+	}
+	w.expectInSync()
+
+	// Both changed: the server's version stays, the phone's becomes an
+	// offline copy in the shared space, like in the user's own.
+	bob.updateNote(sv, plan, "Plan", "Bob's v4\n")
+	w.phone.updateNote(sv, plan, "Plan", "phone's v4\n")
+	if conflicts := w.sync(); conflicts != 1 {
+		t.Errorf("%d offline copies, want 1", conflicts)
+	}
+	for name, p := range map[string]*peer{"phone": w.phone, "server": w.server} {
+		if n, _ := p.note(sv, plan); n.Body != "Bob's v4\n" {
+			t.Errorf("%s keeps %q, want Bob's version", name, n.Body)
+		}
+		if copies := p.notesTitled(sv, "Plan (offline copy)"); len(copies) != 1 {
+			t.Errorf("%s: %d offline copies in the shared space", name, len(copies))
+		}
+	}
+	w.expectInSync()
+
+	// The space's vaults are its owner's business: the phone refuses to
+	// make or rename one there (sync couldn't carry it).
+	if code, body := w.phone.do("POST", "/api/vaults", map[string]string{"name": "Mine", "spaceId": space}); code != http.StatusForbidden {
+		t.Errorf("creating a vault in the shared space on the phone: %d %s", code, body)
+	}
+	if code, body := w.phone.do("PUT", "/api/vaults/"+sv, map[string]string{"name": "Renamed"}); code != http.StatusForbidden {
+		t.Errorf("renaming the shared vault on the phone: %d %s", code, body)
+	}
+	// The owner's structure changes reach the phone.
+	bob.call("PUT", "/api/vaults/"+sv, map[string]string{"name": "Bob's notes"}, nil)
+	bob.call("PATCH", "/api/spaces/"+space, map[string]string{"name": "Bob & co"}, nil)
+	w.sync()
+	if v, _ := w.phone.h.Registry.Get(sv); v.Name != "Bob's notes" {
+		t.Errorf("the vault's new name on the phone: %q", v.Name)
+	}
+	if s, _ := w.phone.h.Spaces.Get(space); s.Name != "Bob & co" {
+		t.Errorf("the space's new name on the phone: %q", s.Name)
+	}
+	w.expectInSync()
+	if writes := w.syncWrites(func() { w.sync() }); writes != 0 {
+		t.Errorf("a sync without changes wrote %d times", writes)
+	}
+
+	// A vault the owner deletes goes from the phone too, after what the
+	// phone changed there is kept in the user's own space.
+	var extra struct {
+		ID string `json:"id"`
+	}
+	bob.call("POST", "/api/vaults", map[string]string{"name": "Extra", "spaceId": space}, &extra)
+	draft := bob.createNote(extra.ID, "Draft", "", "d\n")
+	w.sync()
+	if _, ok := w.phone.note(extra.ID, draft); !ok {
+		t.Fatal("the owner's new vault didn't reach the phone")
+	}
+	w.phone.updateNote(extra.ID, draft, "Draft", "d, edited on the phone\n")
+	bob.call("DELETE", "/api/vaults/"+extra.ID, nil, nil)
+	if conflicts := w.sync(); conflicts != 1 {
+		t.Errorf("%d offline copies, want 1", conflicts)
+	}
+	if _, err := w.phone.h.Registry.Get(extra.ID); err == nil {
+		t.Error("the deleted vault is still on the phone")
+	}
+	for name, p := range map[string]*peer{"phone": w.phone, "server": w.server} {
+		if copies := w.keptCopies(p, "Bob & co", "Draft"); len(copies) != 1 || copies[0].Body != "d, edited on the phone\n" {
+			t.Errorf("%s: kept copies %+v", name, copies)
+		}
+	}
+	w.expectInSync()
+}
+
+func TestSharedSpaceAsViewerIsReadOnly(t *testing.T) {
+	w := newWorld(t)
+	bob := w.addUser("bob", "Bob")
+	space, sv := w.share(bob, "Bob's", notes.SpaceViewer)
+	id := bob.createNote(sv, "Recipe", "", "flour\n")
+	w.sync()
+
+	if n, ok := w.phone.note(sv, id); !ok || n.Body != "flour\n" {
+		t.Fatalf("the shared note on the phone: %v %q", ok, n.Body)
+	}
+	if sr, vr, _ := w.phoneRoles(space, sv); sr != "viewer" || vr != "viewer" {
+		t.Errorf("phone reports space role %q, vault role %q; want viewer", sr, vr)
+	}
+	// The phone's own API refuses changes there.
+	if code, _ := w.phone.do("PUT", "/api/vaults/"+sv+"/notes/"+id, map[string]string{"title": "Recipe", "body": "sugar\n"}); code != http.StatusForbidden {
+		t.Errorf("editing a viewer's note on the phone: %d, want 403", code)
+	}
+	if code, _ := w.phone.do("POST", "/api/vaults/"+sv+"/notes", map[string]string{"title": "Sneaky"}); code != http.StatusForbidden {
+		t.Errorf("creating a note in a viewer's vault on the phone: %d, want 403", code)
+	}
+	if code, _ := w.phone.do("DELETE", "/api/vaults/"+sv+"/notes/"+id, nil); code != http.StatusForbidden {
+		t.Errorf("deleting a viewer's note on the phone: %d, want 403", code)
+	}
+	// And so does the server, even for a forced sync write.
+	n, _ := w.server.note(sv, id)
+	forced := n
+	forced.Body = "forced\n"
+	if _, err := w.remote().PutNote(context.Background(), sv, forced, notes.ContentHash(n.Document())); !errors.Is(err, api.ErrSyncRefused) {
+		t.Errorf("a viewer's forced put: %v, want refused", err)
+	}
+	if err := w.remote().DeleteNote(context.Background(), sv, id, notes.ContentHash(n.Document())); !errors.Is(err, api.ErrSyncRefused) {
+		t.Errorf("a viewer's forced delete: %v, want refused", err)
+	}
+	if got, _ := w.server.note(sv, id); got.Body != "flour\n" {
+		t.Errorf("the server's note became %q", got.Body)
+	}
+
+	bob.updateNote(sv, id, "Recipe", "flour, eggs\n")
+	w.sync()
+	if got, _ := w.phone.note(sv, id); got.Body != "flour, eggs\n" {
+		t.Errorf("Bob's edit on the phone: %q", got.Body)
+	}
+	// Bookmarks are the viewer's own and still sync.
+	w.phone.call("POST", "/api/vaults/"+sv+"/bookmarks", map[string]string{"id": id}, nil)
+	w.sync()
+	if m := w.server.manifest(sv); !slicesContain(m.Bookmarks, id) {
+		t.Errorf("the viewer's bookmark didn't reach the server: %v", m.Bookmarks)
+	}
+	w.expectInSync()
+}
+
+func TestSharedRoleChangesApplyOnTheNextSync(t *testing.T) {
+	w := newWorld(t)
+	bob := w.addUser("bob", "Bob")
+	space, sv := w.share(bob, "Bob's", notes.SpaceViewer)
+	id := bob.createNote(sv, "Plan", "", "v1\n")
+	w.sync()
+	if code, _ := w.phone.do("PUT", "/api/vaults/"+sv+"/notes/"+id, map[string]string{"title": "Plan", "body": "x\n"}); code != http.StatusForbidden {
+		t.Fatalf("a viewer's edit on the phone: %d, want 403", code)
+	}
+
+	// Viewer → editor.
+	w.setRole(bob, space, notes.SpaceEditor)
+	w.sync()
+	if sr, vr, _ := w.phoneRoles(space, sv); sr != "editor" || vr != "editor" {
+		t.Fatalf("after the promotion the phone reports %q / %q", sr, vr)
+	}
+	w.phone.updateNote(sv, id, "Plan", "v2 from the phone\n")
+	w.sync()
+	if n, _ := bob.note(sv, id); n.Body != "v2 from the phone\n" {
+		t.Errorf("the new editor's change on the server: %q", n.Body)
+	}
+	w.expectInSync()
+
+	// Editor → viewer while the phone holds an unsynced edit: the server's
+	// version stays everywhere, the phone's edit becomes an offline copy in
+	// the user's own space (and reaches their account).
+	w.phone.updateNote(sv, id, "Plan", "v3 written offline\n")
+	w.setRole(bob, space, notes.SpaceViewer)
+	if conflicts := w.sync(); conflicts != 1 {
+		t.Errorf("%d offline copies, want 1", conflicts)
+	}
+	if sr, _, _ := w.phoneRoles(space, sv); sr != "viewer" {
+		t.Errorf("after the demotion the phone reports %q", sr)
+	}
+	for name, p := range map[string]*peer{"phone": w.phone, "server": w.server} {
+		if n, _ := p.note(sv, id); n.Body != "v2 from the phone\n" {
+			t.Errorf("%s: the shared note is %q, want the server's", name, n.Body)
+		}
+		copies := w.keptCopies(p, "Bob's", "Plan")
+		if len(copies) != 1 || copies[0].Body != "v3 written offline\n" {
+			t.Errorf("%s: offline copies %+v", name, copies)
+		}
+	}
+	w.expectInSync()
+
+	// Made an owner: the space becomes one of the user's own on the phone.
+	w.setRole(bob, space, notes.SpaceOwner)
+	w.sync()
+	if s, _ := w.phone.h.Spaces.Get(space); s.Shared != nil {
+		t.Errorf("the phone still keeps the space as a shared copy: %+v", s.Shared)
+	}
+	w.phone.call("PUT", "/api/vaults/"+sv, map[string]string{"name": "Ours"}, nil)
+	w.sync()
+	if v, _ := w.server.h.Registry.Get(sv); v.Name != "Ours" {
+		t.Errorf("the new owner's rename on the server: %q", v.Name)
+	}
+	w.expectInSync()
+}
+
+func TestRevokedShareKeepsPhoneEditsAndTheServer(t *testing.T) {
+	w := newWorld(t)
+	bob := w.addUser("bob", "Bob")
+	space, sv := w.share(bob, "Bob's", notes.SpaceEditor)
+	a := bob.createNote(sv, "A", "", "a\n")
+	b := bob.createNote(sv, "B", "Sub", "b\n")
+	w.sync()
+	before := w.server.manifest(sv)
+
+	// Offline on the phone: an edit, a new note with an image, and a
+	// deletion.
+	w.phone.updateNote(sv, a, "A", "a edited offline\n")
+	c := w.phone.createNote(sv, "C", "Sub", "new\n")
+	store, err := w.phone.h.Registry.Store(sv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := store.SaveImage(c, "png", sv, pngBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.phone.updateNote(sv, c, "C", "new\n\n![]("+img.URL+")\n")
+	w.phone.deleteNote(sv, b)
+
+	// Bob removes the user from the space.
+	bob.call("DELETE", "/api/spaces/"+space+"/members/"+w.server.user, nil, nil)
+	if conflicts := w.sync(); conflicts != 2 {
+		t.Errorf("%d offline copies, want 2 (the edit and the new note)", conflicts)
+	}
+
+	// The phone let go of its copy...
+	if _, err := w.phone.h.Spaces.Get(space); err == nil {
+		t.Error("the phone still has the revoked space")
+	}
+	if _, err := w.phone.h.Registry.Get(sv); err == nil {
+		t.Error("the phone still has the revoked space's vault")
+	}
+	// ...without touching the server.
+	if after := bob.manifest(sv); !sameJSON(after.Notes, before.Notes) {
+		t.Errorf("the server's shared vault changed:\nbefore %s\nafter  %s", js(before.Notes), js(after.Notes))
+	}
+	if n, _ := bob.note(sv, a); n.Body != "a\n" {
+		t.Errorf("Bob's note became %q", n.Body)
+	}
+	// The phone's unsynced work is safe in the user's own space, on both
+	// sides; the unchanged note isn't copied.
+	own := w.server.vault("")
+	for name, p := range map[string]*peer{"phone": w.phone, "server": w.server} {
+		if copies := w.keptCopies(p, "Bob's", "A"); len(copies) != 1 || copies[0].Body != "a edited offline\n" {
+			t.Errorf("%s: copies of A %+v", name, copies)
+		}
+		copies := w.keptCopies(p, "Bob's", "C")
+		if len(copies) != 1 {
+			t.Fatalf("%s: %d copies of C", name, len(copies))
+		}
+		if copies[0].Meta.Path != "Bob's (offline copies)/Sub" {
+			t.Errorf("%s: C's copy is in %q", name, copies[0].Meta.Path)
+		}
+		want := "/api/vaults/" + own + "/images/"
+		if !strings.Contains(copies[0].Body, want) || strings.Contains(copies[0].Body, sv) {
+			t.Errorf("%s: C's copy %q should show its image from %s", name, copies[0].Body, want)
+		}
+		if len(w.keptCopies(p, "Bob's", "B")) != 0 {
+			t.Errorf("%s: the unchanged (deleted) note was copied", name)
+		}
+		if data, err := p.h.SyncReadAttachment(p.user, own, img.Path+"/"+img.Name); err != nil || !bytes.Equal(data, pngBytes) {
+			t.Errorf("%s: C's image in the user's own vault: %v", name, err)
+		}
+	}
+	w.expectInSync()
+
+	// Shared again later: the space comes back from the server.
+	w.setRole(bob, space, notes.SpaceViewer)
+	w.sync()
+	if n, ok := w.phone.note(sv, a); !ok || n.Body != "a\n" {
+		t.Errorf("the re-shared note on the phone: %v %q", ok, n.Body)
+	}
+	w.expectInSync()
+}
+
+// Only the server's word ends a share: an older server (no Shared in its
+// structure) or a failed structure fetch leaves the copies alone.
+func TestSharedCopiesNeedTheServersWord(t *testing.T) {
+	w := newWorld(t)
+	bob := w.addUser("bob", "Bob")
+	space, sv := w.share(bob, "Bob's", notes.SpaceEditor)
+	id := bob.createNote(sv, "A", "", "a\n")
+	w.sync()
+	w.phone.updateNote(sv, id, "A", "edited on the phone\n")
+
+	// An older server lists only the user's own spaces.
+	w.front.set(func(rw http.ResponseWriter, r *http.Request) bool {
+		if r.URL.Path == "/api/sync/structure" {
+			r.URL.RawQuery = ""
+		}
+		return false
+	})
+	w.sync()
+	if _, err := w.phone.h.Spaces.Get(space); err != nil {
+		t.Fatal("an older server's structure removed the shared copy")
+	}
+	if n, _ := w.phone.note(sv, id); n.Body != "edited on the phone\n" {
+		t.Errorf("the phone's edit became %q", n.Body)
+	}
+
+	// A failed structure fetch ends the run before anything happens.
+	w.front.set(func(rw http.ResponseWriter, r *http.Request) bool {
+		if r.URL.Path != "/api/sync/structure" {
+			return false
+		}
+		http.Error(rw, `{"error":"down"}`, http.StatusServiceUnavailable)
+		return true
+	})
+	c, _ := w.svc.current()
+	if _, err := w.svc.syncOnce(context.Background(), c); err == nil {
+		t.Error("a sync without the server's structure succeeded")
+	}
+	if _, err := w.phone.h.Spaces.Get(space); err != nil {
+		t.Fatal("a failed structure fetch removed the shared copy")
+	}
+
+	// The server back as it is: the phone's edit goes up.
+	w.front.set(nil)
+	w.sync()
+	if n, _ := bob.note(sv, id); n.Body != "edited on the phone\n" {
+		t.Errorf("the phone's edit on the server: %q", n.Body)
+	}
+	w.expectInSync()
+}
+
+func TestSharedSpaceChangesReachTheDeviceStream(t *testing.T) {
+	w := newWorld(t)
+	bob := w.addUser("bob", "Bob")
+	_, sv := w.share(bob, "Bob's", notes.SpaceViewer)
+	c, _ := w.svc.current()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "GET", w.srv.URL+"/api/sync/events", nil)
+	req.Header.Set("Authorization", "Bearer "+c.Token)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	lines := bufio.NewReader(res.Body)
+	if l, _ := lines.ReadString('\n'); l != ": connected\n" {
+		t.Fatalf("greeting %q", l)
+	}
+	bob.createNote(sv, "News", "", "hello\n")
+	for {
+		l, err := lines.ReadString('\n')
+		if err != nil {
+			t.Fatalf("no event for Bob's note: %v", err)
+		}
+		if strings.HasPrefix(l, "data:") && strings.Contains(l, sv) {
+			return
+		}
 	}
 }
 

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, isCollectionsVault } from "@/lib/api";
 import type { CollectionMeta, VaultMeta } from "@/lib/api";
 import { useNotes } from "@/lib/notes-context";
+import { useCanEdit } from "@/components/useCanEdit";
 import { IconPicker } from "./IconPicker";
 import {
   Button,
@@ -22,7 +23,7 @@ export function VaultSettings() {
   const { vaults, createVault, activeSpace } = useNotes();
   const [newName, setNewName] = useState("");
   const [newIcon, setNewIcon] = useState("Database");
-  const canEdit = activeSpace?.role !== "viewer";
+  const canEdit = useCanEdit().canChangeVaults();
   const regular = vaults.filter((v) => !isCollectionsVault(v));
 
   const create = async () => {
@@ -38,9 +39,11 @@ export function VaultSettings() {
       <SettingGroup
         heading={activeSpace ? `Vaults in “${activeSpace.name}”` : "Your vaults"}
         description={
-          canEdit
-            ? "Each vault is its own folder of notes. Click a vault to switch to it. Other spaces have their own vaults."
-            : "You can view this space's vaults; only its editors and owners change them."
+          activeSpace?.sharedBy
+            ? `${activeSpace.sharedBy} shared this space with your account. Its vaults are created and renamed on the server; this device syncs them.`
+            : canEdit
+              ? "Each vault is its own folder of notes. Click a vault to switch to it. Other spaces have their own vaults."
+              : "You can view this space's vaults; only its editors and owners change them."
         }
       >
         {regular.map((vault) => (
@@ -73,7 +76,7 @@ export function VaultSettings() {
 function VaultRow({ vault, onlyVault }: { vault: VaultMeta; onlyVault: boolean }) {
   const { activeVault, switchVault, renameVault, deleteVault, setVaultIcon } = useNotes();
   // Editors rename and restyle vaults; deleting one (and its notes) is the owners' call.
-  const canEdit = vault.role !== "viewer";
+  const canEdit = useCanEdit().canChangeVaults(vault.spaceId);
   const canDelete = vault.role === "owner" && !onlyVault;
   const [renaming, setRenaming] = useState(false);
   const [draft, setDraft] = useState("");

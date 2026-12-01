@@ -49,7 +49,7 @@ The server address has to start with `https://` and have a certificate Android t
 
 ### What syncs
 
-Everything in the spaces you own on the server: vaults with their notes, folders and folder colors, images and PDFs, collections, bookmarks and shortcuts, plus your journal and Quick notes, and where your Notepad lives. Shared spaces you are only a member of stay on the server for now. Note history, AI settings and the server's settings don't sync.
+Everything in the spaces you own on the server and in the spaces other people share with you: vaults with their notes, folders and folder colors, images and PDFs, collections, bookmarks and shortcuts, plus your journal and Quick notes, and where your Notepad lives. Note history, AI settings and the server's settings don't sync.
 
 Changes reach the other side within seconds: the server tells the phone immediately when something changed there, and the phone syncs about 2 seconds after you stop typing. A small indicator in the top bar shows it: a spinning circle while a sync runs or is waiting, a green check for a moment when it finished, and a red dot when the last sync failed (tap it for details). The phone also syncs when the app opens and, in the background, about every 15 minutes when there is a network connection — changes made while the app is closed reach the phone then. **Settings › Server** shows when it last synced and has **Sync now**.
 
@@ -65,6 +65,17 @@ The first sync after pairing merges both sides; nothing is deleted. The phone's 
 - An emptied or replaced notes folder never empties your account: the app keeps an id in the folder's hidden `.nexote` folder, and a folder it doesn't recognize is merged like a first sync.
 
 **Disconnect** in the app unpairs the phone and stops syncing; the notes on it stay.
+
+### Shared spaces
+
+A space someone shares with you on the server shows up in the app's space switcher like on the server, with the same role, and works offline too:
+
+- **Editor:** you read and change its notes, folders and collections on the phone, and the changes sync like those in your own spaces (a note changed on both sides keeps the server's version and gets an offline copy next to it). The space itself and its vaults belong to its owner: renaming them, adding or deleting vaults and managing members happen on the server, and the app refuses them.
+- **Viewer:** the space is read-only on the phone, as on the server. Only your own bookmarks and shortcuts in it sync back.
+
+When the owner changes your role, the app follows at the next sync. If you were an editor with changes the server hadn't received yet and are now a viewer, those changes are saved as "*title* (offline copy)" in your own space instead, in a folder named "*space* (offline copies)" in your first vault, and the shared note shows the server's version.
+
+When the owner removes you from the space or deletes it, the app removes its copy at the next sync. Nothing is deleted on the server. Notes you changed or added on the phone that hadn't synced yet are saved first, the same way, as offline copies in your own space (with their images), so they reach your account. A vault the owner deletes from a shared space is handled the same way. Only the server's own answer counts: when the server can't be reached, or runs an older version that doesn't sync shared spaces, the app leaves its copies alone.
 
 ## Your files
 

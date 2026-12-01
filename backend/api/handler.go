@@ -196,6 +196,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /api/vaults/{vaultId}/notes/{id}", h.getNote)
 	mux.HandleFunc("PUT /api/vaults/{vaultId}/notes/{id}", h.updateNote)
 	mux.HandleFunc("DELETE /api/vaults/{vaultId}/notes/{id}", h.deleteNote)
+	mux.HandleFunc("POST /api/vaults/{vaultId}/notes/{id}/presence", h.notePresence)
 
 	// Vault-scoped note history routes
 	mux.HandleFunc("GET /api/vaults/{vaultId}/notes/{id}/history", h.listNoteHistory)
@@ -351,7 +352,7 @@ func (h *Handler) createVault(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	space, role, err := h.spaceAccess(currentUser(r), in.SpaceID, notes.SpaceEditor)
+	space, role, err := h.vaultsAccess(currentUser(r), in.SpaceID)
 	if err != nil {
 		h.writeRegistryError(w, err)
 		return
@@ -374,7 +375,7 @@ func (h *Handler) setVaultIcon(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	if _, err := h.vaultAccess(currentUser(r), id, notes.SpaceEditor); err != nil {
+	if _, err := h.vaultStructureAccess(currentUser(r), id); err != nil {
 		h.writeRegistryError(w, err)
 		return
 	}
@@ -397,7 +398,7 @@ func (h *Handler) renameVault(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	if _, err := h.vaultAccess(currentUser(r), id, notes.SpaceEditor); err != nil {
+	if _, err := h.vaultStructureAccess(currentUser(r), id); err != nil {
 		h.writeRegistryError(w, err)
 		return
 	}

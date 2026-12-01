@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"nexote/accounts"
+	"nexote/notes"
 )
 
 // NoteEvent is sent to the SSE streams of the users who can see what
@@ -21,6 +22,10 @@ import (
 //   - "rekey" (the Android app only): its first sync gave the device's
 //     space and vaults the server's ids (Spaces, Vaults: old → new); sent
 //     before the matching spaces-change.
+//   - "presence": UserID (UserName) is editing note ID of VaultID right now.
+//     Ephemeral: clients send it every few seconds while typing and show it
+//     for a short while; nothing is stored, and the device change stream
+//     (api/sync_routes.go) leaves it out.
 //
 // VaultID uses the same ids as the REST routes: a real vault id, or the
 // personal pseudo vaults "journal" and "home".
@@ -34,6 +39,9 @@ type NoteEvent struct {
 	// first sync gave the device's space and vaults the server's ids.
 	Spaces map[string]string `json:"spaces,omitempty"`
 	Vaults map[string]string `json:"vaults,omitempty"`
+	// UserID and UserName say who a "presence" event is about.
+	UserID   string `json:"userId,omitempty"`
+	UserName string `json:"userName,omitempty"`
 	// FromSync marks changes the engine's sync applied, so it doesn't take
 	// them for local edits. Never sent to clients.
 	FromSync bool `json:"-"`
@@ -143,6 +151,38 @@ func (h *Handler) publishNote(r *http.Request, vaultId, id string, updatedAt tim
 		ID:        id,
 		UpdatedAt: updatedAt.Format(timeRFC3339Millis),
 	}, h.vaultAudience(currentUser(r), vaultId))
+}
+
+// notePresence tells everyone else who can see the vault that the caller is
+// editing the note right now (the "presence" event). Writers only: a viewer
+// can't edit. Personal stores have no one else to tell.
+func (h *Handler) notePresence(w http.ResponseWriter, r *http.Request) {
+	vaultID := r.PathValue("vaultId")
+	if _, ok := personalVaults[vaultID]; ok {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	store, _, err := h.resolveStoreAs(r, notes.SpaceEditor)
+	if err != nil {
+		h.writeRegistryError(w, err)
+		return
+	}
+	id := r.PathValue("id")
+	if _, err := store.Get(id); err != nil {
+		h.writeStoreError(w, err)
+		return
+	}
+	user := currentUser(r)
+	audience := h.vaultAudience(user, vaultID)
+	delete(audience, user.ID)
+	h.Events.publish(NoteEvent{
+		Type:     "presence",
+		VaultID:  vaultID,
+		ID:       id,
+		UserID:   user.ID,
+		UserName: user.DisplayName,
+	}, audience)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // publishTree announces that notes or folders of a vault changed.

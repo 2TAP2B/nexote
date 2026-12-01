@@ -5,6 +5,7 @@ import (
 	"log"
 
 	"nexote/accounts"
+	"nexote/notes"
 )
 
 // Local mode runs the API for one person on their own device (the Android
@@ -54,8 +55,10 @@ func (h *Handler) StartLocalMode() (accounts.User, error) {
 	}
 	// A server creates the first space lazily on the first space listing;
 	// doing it here leaves a ready folder behind even if the app never got
-	// that far.
-	if len(h.Spaces.ForUser(user.ID)) == 0 {
+	// that far. Copies of spaces shared with the paired account don't
+	// count: the user needs one of their own (sync keeps offline copies
+	// there).
+	if !h.ownsASpace(user.ID) {
 		if _, err := h.createSpace(user.ID, "Personal", ""); err != nil {
 			return accounts.User{}, fmt.Errorf("personal space: %w", err)
 		}
@@ -94,4 +97,14 @@ func (h *Handler) Close() {
 	if h.GitSync != nil {
 		h.GitSync.Stop()
 	}
+}
+
+// ownsASpace reports whether the user owns at least one space.
+func (h *Handler) ownsASpace(userID string) bool {
+	for _, s := range h.Spaces.ForUser(userID) {
+		if role, _ := s.RoleOf(userID); role == notes.SpaceOwner {
+			return true
+		}
+	}
+	return false
 }

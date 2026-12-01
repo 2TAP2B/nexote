@@ -22,6 +22,9 @@ import { OPEN_WIKILINK_EVENT } from "@/lib/editor-events";
 import { NOTE_CHANGE_EVENT, TREE_CHANGE_EVENT } from "@/lib/threads";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { isAndroidApp } from "@/lib/app-info";
+import { merge3 } from "@/lib/merge3";
+import { PRESENCE_EVENT } from "@/components/EditingNow";
+import { showNotice } from "@/components/NoticeToast";
 
 // Settings that must be one per account (the Notepad has to be the same
 // note on every device), kept server-side and applied over the local ones.
@@ -30,6 +33,10 @@ type AccountSetting = (typeof ACCOUNT_SETTINGS)[number];
 const isAccountSetting = (k: string): k is AccountSetting => (ACCOUNT_SETTINGS as readonly string[]).includes(k);
 
 type Draft = { title: string; body: string };
+
+// "X is editing" heartbeats while typing: one per this interval per note.
+// Receivers show the name a bit longer than the interval (EditingNow).
+const PRESENCE_EVERY_MS = 8000;
 
 // When note bodies were last requested for the offline copy (per page load).
 let lastBodyPrecache = 0;
@@ -1753,6 +1760,15 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
     const connect = () => {
       if (closed) return;
       es = new EventSource("/api/events");
+      // Someone else is typing in a note (EditingNow shows it).
+      es.addEventListener("presence", (event) => {
+        try {
+          const data: unknown = JSON.parse(event instanceof MessageEvent ? String(event.data) : "");
+          window.dispatchEvent(new CustomEvent(PRESENCE_EVENT, { detail: data }));
+        } catch {
+          // malformed: ignore
+        }
+      });
       es.addEventListener("note-change", (event) => {
         let data: { vaultId?: string; id?: string; updatedAt?: string };
         try {
@@ -2066,9 +2082,55 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
   // handler uses it to avoid overwriting the user while they are typing.
   const lastEditAtRef = useRef(0);
 
+  // When the last "I'm editing" heartbeat went out, per note.
+  const presenceSentRef = useRef<{ id: string; at: number }>({ id: "", at: 0 });
+
+  // The editor reports its text debounced, so setDraft alone arms the
+  // "user is typing" guard too late: an update from another device arriving
+  // a moment after the first keystrokes reloaded the editor under the user's
+  // fingers. Every input into the editor or the raw textarea counts at once.
+  useEffect(() => {
+    const onInput = (e: Event) => {
+      if (e.target instanceof Element && e.target.closest(".ProseMirror, textarea")) lastEditAtRef.current = Date.now();
+    };
+    document.addEventListener("beforeinput", onInput, true);
+    document.addEventListener("keydown", onInput, true);
+    return () => {
+      document.removeEventListener("beforeinput", onInput, true);
+      document.removeEventListener("keydown", onInput, true);
+    };
+  }, []);
+
   const setDraft = useCallback((draft: Draft) => {
     draftRef.current = draft;
     lastEditAtRef.current = Date.now();
+    // Others with the note's vault open see "X is editing" while we type.
+    // setDraft also runs when a note loads: only a body that differs from
+    // the loaded one is typing.
+    const id = activeIdRef.current;
+    const vaultId = id ? noteVaultMapRef.current[id] : undefined;
+    const loaded = id ? notesByIdRef.current[id] : undefined;
+    if (!id || !vaultId || !loaded || loaded.body === draft.body) return;
+    const last = presenceSentRef.current;
+    if (last.id === id && Date.now() - last.at < PRESENCE_EVERY_MS) return;
+    presenceSentRef.current = { id, at: Date.now() };
+    void api.presence(vaultId, id).catch(() => {});
+  }, []);
+
+  // Puts a server version of a note into the cache as if it came from
+  // another device, so the open editor reloads it — once the user isn't
+  // typing (unless `force`), and only if nothing newer was saved meanwhile
+  // (`expect` is the cached version this replaces).
+  const showServerVersion = useCallback((id: string, note: Note, expect: Note, force = false, tries = 0) => {
+    window.setTimeout(() => {
+      const cur = notesByIdRef.current[id];
+      if (!cur || cur.updatedAt !== expect.updatedAt || cur.body !== expect.body) return;
+      if (!force && id === activeIdRef.current && Date.now() - lastEditAtRef.current < 1500) {
+        if (tries < 20) showServerVersion(id, note, expect, false, tries + 1);
+        return;
+      }
+      setNotesById((prev) => ({ ...prev, [id]: note }));
+    }, tries === 0 ? 50 : 1600);
   }, []);
 
   const save = useCallback(
@@ -2111,10 +2173,55 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
             // Refresh tasks since the body may have changed checkbox states.
             void refreshTasks();
           } else {
-            const updated = await api.update(vaultId!, id, input);
+            // The version the editor started from: the server refuses the
+            // save (409) when the note changed since, e.g. someone else in a
+            // shared space saved it.
+            const base = notesByIdRef.current[id];
+            let updated: Note;
+            let merged: string | null = null;
+            try {
+              updated = await api.update(vaultId!, id, base ? { ...input, expectedUpdatedAt: base.updatedAt } : input);
+            } catch (e) {
+              if (!(e instanceof ApiError && e.status === 409) || !base) throw e;
+              // Combine both: changes to different lines merge; the same
+              // lines changed on both sides keep the server's text and save
+              // ours as a copy, so nothing is lost.
+              const theirs = await api.get(vaultId!, id);
+              merged = merge3(base.body, input.body, theirs.body);
+              if (merged === null) {
+                const copy = await api.create(vaultId!, {
+                  title: `${input.title || base.title} (conflict copy)`,
+                  path: theirs.path,
+                  body: input.body,
+                });
+                showNotice(
+                  `Someone else changed the same lines of “${theirs.title}” at the same time. Their version stays in the note; yours was saved as “${copy.title}”.`,
+                );
+                await refreshVaultTreeRef.current(vaultId!);
+                // Our own save's cache update (the editor keeps its text),
+                // then the server's version as an outside change.
+                const mine = { ...base, title: input.title || base.title, body: input.body };
+                setNotesById((prev) => (prev[id] ? { ...prev, [id]: mine } : prev));
+                // Right away: the user's text is safe in the copy, and saving
+                // it again onto the note would clobber the other version.
+                showServerVersion(id, theirs, mine, true);
+                return;
+              }
+              updated = await api.update(vaultId!, id, { ...input, body: merged, expectedUpdatedAt: theirs.updatedAt });
+            }
             if (vaultId === activeVaultId) await refresh();
             else await refreshVaultTreeRef.current(vaultId!);
             void refreshTags(vaultId!);
+            if (merged !== null && base) {
+              // The cache keeps our text with the old version until the
+              // editor shows the merged one: a save before that conflicts
+              // again and merges again, so the other side's lines can't be
+              // dropped by an editor that hasn't seen them yet.
+              const mine = { ...base, title: input.title || base.title, body: input.body };
+              setNotesById((prev) => (prev[id] ? { ...prev, [id]: mine } : prev));
+              showServerVersion(id, { ...base, ...updated, body: merged }, mine);
+              return;
+            }
             setNotesById((prev) => {
               const n = prev[id];
               if (!n) return prev;
@@ -2139,7 +2246,7 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
       inflight.current = run.catch(() => {});
       return run;
     },
-    [activeVaultId, refresh, refreshTasks, refreshTags],
+    [activeVaultId, refresh, refreshTasks, refreshTags, showServerVersion],
   );
 
   // Renames a note: title and title heading. A note that was never opened

@@ -49,6 +49,9 @@ export type NoteInput = {
   priority?: number;
   /** "" clears it. */
   status?: string;
+  /** The note's updatedAt the change is based on: the server answers 409
+   *  instead of overwriting a newer version. */
+  expectedUpdatedAt?: string;
 };
 
 export type CollectionFieldType = "text" | "number" | "boolean" | "date";
@@ -125,6 +128,9 @@ export type SpaceInfo = {
   role: SpaceRole;
   memberCount: number;
   createdAt: string;
+  /** Android app only: the device's copy of a space this owner shared with
+   *  the paired account (vaults come from the server). */
+  sharedBy?: string;
 };
 
 export type SpaceMember = {
@@ -619,6 +625,9 @@ export const api = {
     request<void>(`${vaultBase(vaultId)}/notes/${id}`, {
       method: "DELETE",
     }),
+  /** "I'm editing this note": others with the vault open see it for a moment. */
+  presence: (vaultId: string, id: string) =>
+    request<void>(`${vaultBase(vaultId)}/notes/${id}/presence`, { method: "POST" }),
 
   // --- Note history (vault-scoped) ---
   listHistory: (vaultId: string, id: string) =>

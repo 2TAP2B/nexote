@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
+	"path"
 	"regexp"
 	"slices"
 	"sort"
@@ -35,6 +37,14 @@ import (
 //   - spaces and vaults: creations propagate with the same id; a deletion
 //     propagates only if the other side changed nothing inside since the
 //     base, else the space or vault is recreated on the deleting side.
+//   - spaces shared with the account (the user is an editor or viewer):
+//     the device keeps copies of the server's, whose structure only the
+//     server changes (sharedSpaces). Editors' notes sync like their own;
+//     in a viewer's space the server's state wins and what the device
+//     changed there anyway (it was an editor before) becomes an offline
+//     copy in the user's own space. A copy the server no longer lists
+//     (share revoked, space deleted) goes once the same is done for what
+//     the device hadn't synced; the server's side is never touched.
 //
 // An item enters the base only when it was reconciled; anything that
 // failed is decided again next run. Deleted notes go to their store's
@@ -61,6 +71,22 @@ type run struct {
 	// prefs are the account prefs after the structure step (they say where
 	// the Notepad lives).
 	prefs map[string]string
+
+	// mirror keeps the device's copies of shared spaces (local only).
+	mirror mirror
+	// viewer marks the shared spaces where the user only reads, readOnly
+	// their vaults: the server's state goes to the device, which sends
+	// nothing back there but the user's own bookmarks and shortcuts.
+	viewer   map[string]bool
+	readOnly map[string]bool
+	// spaceNames names the space of each shared vault (offline copies go
+	// to a folder named after it).
+	spaceNames map[string]string
+	// idle are vaults of copies the server no longer lists that couldn't
+	// go yet: left out of the run, their base kept for the next attempt.
+	idle []string
+	// keepTo is the vault offline copies from shared spaces go to.
+	keepTo string
 }
 
 // ok reports whether a step succeeded. Errors that only leave this item
@@ -235,28 +261,76 @@ func (r *run) scopeChanged(sd side, scope string) (bool, error) {
 }
 
 // structure syncs spaces, vaults, collection definitions and prefs against
-// the server's structure R, and returns the scopes to sync.
-func (r *run) structure(R api.SyncStructure) ([]string, error) {
-	L, err := r.local.Structure(r.ctx)
+// the server's structure, and returns the scopes to sync. The user's own
+// spaces sync both ways (below); the spaces shared with them are copies of
+// the server's (sharedSpaces), and only when the server listed them
+// (Shared): otherwise nothing is known about them and the copies stay as
+// they are.
+func (r *run) structure(rAll api.SyncStructure) ([]string, error) {
+	lAll, err := r.local.Structure(r.ctx)
 	if err != nil {
 		return nil, err
 	}
 	if !r.st.Aligned {
+		L, _ := splitShared(lAll)
+		R, _ := splitShared(rAll)
 		rekeyed, err := r.align(L, R)
 		if err != nil {
 			return nil, err
 		}
 		if rekeyed {
-			if L, err = r.local.Structure(r.ctx); err != nil {
+			if lAll, err = r.local.Structure(r.ctx); err != nil {
 				return nil, err
 			}
 		}
 		r.st.Aligned = true
 	}
+	if rAll.Shared {
+		moved, err := r.roleChanges(lAll, rAll)
+		if err != nil {
+			return nil, err
+		}
+		if moved {
+			if lAll, err = r.local.Structure(r.ctx); err != nil {
+				return nil, err
+			}
+		}
+	}
+	L, lShared := splitShared(lAll)
+	R, rShared := splitShared(rAll)
+	r.viewer, r.readOnly, r.spaceNames = map[string]bool{}, map[string]bool{}, map[string]string{}
+	for _, sp := range rShared.Spaces {
+		r.viewer[sp.ID] = sp.Role == notes.SpaceViewer
+	}
 
 	lSp, rSp := indexSpaces(L), indexSpaces(R)
 	lV, rV := indexVaults(L), indexVaults(R)
 	handled := map[string]bool{} // vaults dealt with together with their space
+	// Shared spaces (on either side: a role change may not have reached the
+	// device yet) and their vaults stay out of the loops over the user's
+	// own; a copy's entries in their base are history.
+	shared := map[string]bool{}
+	for _, sp := range append(slices.Clone(lShared.Spaces), rShared.Spaces...) {
+		shared[sp.ID] = true
+	}
+	for _, sp := range lShared.Spaces {
+		delete(r.st.Spaces, sp.ID)
+	}
+	for _, v := range lShared.Vaults {
+		delete(r.st.Vaults, v.ID)
+	}
+	for _, s := range []api.SyncStructure{L, R, lShared, rShared} {
+		for _, v := range s.Vaults {
+			if shared[v.SpaceID] {
+				handled[v.ID] = true
+			}
+		}
+	}
+	for id, v := range r.st.Vaults {
+		if shared[v.SpaceID] {
+			handled[id] = true
+		}
+	}
 
 	// recreate puts a space with all its vaults and collection definitions
 	// on side dst (from src's structure). Each item enters the base only
@@ -315,6 +389,9 @@ func (r *run) structure(R api.SyncStructure) ([]string, error) {
 
 	// Spaces.
 	for _, id := range orderedIDs(spaceIDs(R), spaceIDs(L), sortedKeys(r.st.Spaces)) {
+		if shared[id] {
+			continue
+		}
 		l, lok := lSp[id]
 		rs, rok := rSp[id]
 		b, bok := r.st.Spaces[id]
@@ -456,8 +533,23 @@ func (r *run) structure(R api.SyncStructure) ([]string, error) {
 		}
 	}
 
-	// Collection definitions, per space and id.
+	if rAll.Shared {
+		if err := r.sharedSpaces(lShared, rShared, lSp); err != nil {
+			return nil, err
+		}
+	}
+
+	// Collection definitions, per space and id: those of the user's own
+	// spaces and of the shared spaces the server lists (a copy that is
+	// going keeps its own until it goes).
 	lC, rC := collectionIndex(L), collectionIndex(R)
+	rShSp := indexSpaces(rShared)
+	for key, c := range collectionIndex(lShared) {
+		if spaceID, _, _ := strings.Cut(key, "/"); rShSp[spaceID].ID != "" {
+			lC[key] = c
+		}
+	}
+	maps.Copy(rC, collectionIndex(rShared))
 	for _, key := range orderedIDs(sortedKeys(rC), sortedKeys(lC), sortedKeys(r.st.Collections)) {
 		if err := r.collection(key, lC, rC); err != nil {
 			return nil, err
@@ -468,16 +560,301 @@ func (r *run) structure(R api.SyncStructure) ([]string, error) {
 		return nil, err
 	}
 
-	// The scopes are what the device has now.
+	// The scopes are what the device has now: the shared vaults the server
+	// lists first (offline copies made there go to the user's own vaults,
+	// which then sync in the same run), then the user's own.
 	final, err := r.local.Structure(r.ctx)
 	if err != nil {
 		return nil, err
 	}
-	scopes := []string{"journal", "home"}
+	finalSp, rShV := indexSpaces(final), indexVaults(rShared)
+	var sharedScopes, own []string
 	for _, v := range final.Vaults {
-		scopes = append(scopes, v.ID)
+		sp, ok := finalSp[v.SpaceID]
+		if !ok || sp.Owned() {
+			own = append(own, v.ID)
+			continue
+		}
+		if _, listed := rShV[v.ID]; !listed {
+			r.idle = append(r.idle, v.ID)
+			continue
+		}
+		sharedScopes = append(sharedScopes, v.ID)
+		r.spaceNames[v.ID] = sp.Name
+		r.readOnly[v.ID] = r.viewer[v.SpaceID]
 	}
-	return scopes, nil
+	return append(append(sharedScopes, "journal", "home"), own...), nil
+}
+
+// splitShared divides a structure into the user's own spaces and the
+// spaces shared with them, each with its vaults and collection
+// definitions. The prefs and the rest stay with the own part.
+func splitShared(s api.SyncStructure) (own, shared api.SyncStructure) {
+	own, shared = s, api.SyncStructure{Collections: map[string][]notes.CollectionMeta{}}
+	own.Spaces, own.Vaults, own.Collections = nil, nil, map[string][]notes.CollectionMeta{}
+	isShared := map[string]bool{}
+	for _, sp := range s.Spaces {
+		if sp.Owned() {
+			own.Spaces = append(own.Spaces, sp)
+		} else {
+			isShared[sp.ID] = true
+			shared.Spaces = append(shared.Spaces, sp)
+		}
+	}
+	for _, v := range s.Vaults {
+		if isShared[v.SpaceID] {
+			shared.Vaults = append(shared.Vaults, v)
+		} else {
+			own.Vaults = append(own.Vaults, v)
+		}
+	}
+	for id, cols := range s.Collections {
+		if isShared[id] {
+			shared.Collections[id] = cols
+		} else {
+			own.Collections[id] = cols
+		}
+	}
+	return own, shared
+}
+
+// roleChanges moves a space between the user's own and the copies of
+// shared spaces when the server says their role changed (made an owner, or
+// no longer one), keeping its contents and their base. Reports whether
+// anything moved.
+func (r *run) roleChanges(L, R api.SyncStructure) (bool, error) {
+	lSp := indexSpaces(L)
+	moved := false
+	for _, rs := range R.Spaces {
+		l, ok := lSp[rs.ID]
+		if !ok || l.Owned() == rs.Owned() {
+			continue
+		}
+		done, err := r.ok("space "+rs.Name, r.mirror.MirrorSpace(r.ctx, rs))
+		if err != nil {
+			return moved, err
+		}
+		moved = moved || done
+	}
+	return moved, nil
+}
+
+// sharedSpaces keeps the device's copies of the spaces shared with the
+// account (L, R: only those) in line with the server, which alone changes
+// their structure: new ones are copied with their vaults (the server's
+// ids), names, icons, roles and people follow, and a copy the server no
+// longer lists (share revoked, space deleted) or a vault it dropped goes
+// once what the device changed there is safe as offline copies in the
+// user's own space. own are the user's own spaces on the device: one the
+// server lists as shared waits for roleChanges.
+func (r *run) sharedSpaces(L, R api.SyncStructure, own map[string]api.SyncSpace) error {
+	lSp, rSp := indexSpaces(L), indexSpaces(R)
+	lV, rV := indexVaults(L), indexVaults(R)
+	// wait are spaces whose vaults aren't looked at in this run.
+	wait := map[string]bool{}
+	for _, id := range orderedIDs(spaceIDs(R), spaceIDs(L)) {
+		rs, rok := rSp[id]
+		l, lok := lSp[id]
+		if !rok {
+			wait[id] = true
+			if err := r.letGoSpace(l, L); err != nil {
+				return err
+			}
+			continue
+		}
+		if _, mine := own[id]; mine {
+			wait[id] = true
+			continue
+		}
+		if lok && l.Name == rs.Name && l.Icon == rs.Icon && l.Role == rs.Role && l.Owner == rs.Owner && slices.Equal(l.Members, rs.Members) {
+			continue
+		}
+		ok, err := r.ok("shared space "+rs.Name, r.mirror.MirrorSpace(r.ctx, rs))
+		if err != nil {
+			return err
+		}
+		if !ok {
+			wait[id] = true
+		}
+	}
+	for _, id := range orderedIDs(vaultIDs(R), vaultIDs(L)) {
+		rv, rok := rV[id]
+		l, lok := lV[id]
+		switch {
+		case (rok && wait[rv.SpaceID]) || (lok && wait[l.SpaceID]):
+			continue
+		case rok && lok:
+			if l == rv {
+				continue
+			}
+			if err := r.soft("shared vault "+rv.Name, r.mirror.MirrorVault(r.ctx, rv)); err != nil {
+				return err
+			}
+		case rok:
+			// A new copy starts without a base: an old one would take the
+			// notes it lacks for deleted on the device.
+			delete(r.st.Scopes, id)
+			if err := r.soft("shared vault "+rv.Name, r.mirror.MirrorVault(r.ctx, rv)); err != nil {
+				return err
+			}
+		default: // dropped on the server
+			kept, err := r.keepUnsynced(id, lSp[l.SpaceID].Name)
+			if err != nil || !kept {
+				return err
+			}
+			ok, err := r.ok("shared vault "+l.Name, r.mirror.DropVault(r.ctx, id))
+			if err != nil {
+				return err
+			}
+			if ok {
+				delete(r.st.Scopes, id)
+			}
+		}
+	}
+	return nil
+}
+
+// letGoSpace removes the copy of a space the server no longer shares with
+// the account (or deleted), after keeping what the device changed in its
+// vaults as offline copies. The server's side stays as it is. A copy whose
+// changes can't all be kept stays until a later run manages.
+func (r *run) letGoSpace(sp api.SyncSpace, L api.SyncStructure) error {
+	for _, v := range L.Vaults {
+		if v.SpaceID != sp.ID {
+			continue
+		}
+		kept, err := r.keepUnsynced(v.ID, sp.Name)
+		if err != nil || !kept {
+			return err
+		}
+	}
+	ok, err := r.ok("shared space "+sp.Name, r.mirror.DropSpace(r.ctx, sp.ID))
+	if err != nil || !ok {
+		return err
+	}
+	log.Printf("sync: space %q is no longer shared with the account; removed its copy", sp.Name)
+	for _, v := range L.Vaults {
+		if v.SpaceID == sp.ID {
+			delete(r.st.Scopes, v.ID)
+		}
+	}
+	return nil
+}
+
+// keepUnsynced keeps what the device changed in a shared scope since the
+// last sync, before its copy goes: every note the base doesn't hold in
+// this version (all of them without a base) becomes an offline copy in the
+// user's own space. Deletions are dropped. Reports whether everything is
+// safe; a scope with an unreadable note isn't.
+func (r *run) keepUnsynced(scope, spaceName string) (bool, error) {
+	lm, err := r.local.Manifest(r.ctx, scope)
+	switch {
+	case errors.Is(err, notes.ErrNotFound):
+		return true, nil
+	case errors.Is(err, api.ErrSyncUnreadable):
+		log.Printf("sync: shared scope %s kept: %v", scope, err)
+		r.problems = append(r.problems, err.Error())
+		return false, nil
+	case err != nil:
+		return false, err
+	}
+	// Kept notes enter the base (made if there is none): a later attempt
+	// doesn't copy them again.
+	b := r.st.scope(scope)
+	for _, id := range sortedKeys(lm.Notes) {
+		if bn, ok := b.Notes[id]; ok && bn.Hash == lm.Notes[id].Hash {
+			continue
+		}
+		ok, err := r.ok("offline copy of "+id, r.keep(scope, spaceName, id))
+		if err != nil || !ok {
+			return false, err
+		}
+		b.Notes[id] = baseNote{Hash: lm.Notes[id].Hash}
+	}
+	return true, nil
+}
+
+// keep copies the device's version of a note in a shared scope, which the
+// server won't take (anymore), into the user's own space as an offline
+// copy: folder "<space> (offline copies)" of keepVault, the note's folder
+// below that, with the attachments it shows.
+func (r *run) keep(scope, spaceName, id string) error {
+	dest, err := r.keepVault()
+	if err != nil {
+		return err
+	}
+	n, err := r.local.GetNote(r.ctx, scope, id)
+	if err != nil {
+		return err
+	}
+	for _, p := range notes.AttachmentRefs(n.Document(), scope) {
+		data, err := r.local.GetAttachment(r.ctx, scope, p)
+		if errors.Is(err, notes.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if err := r.local.PutAttachment(r.ctx, dest, p, data); err != nil {
+			return err
+		}
+	}
+	from, to := "/api/vaults/"+scope+"/", "/api/vaults/"+dest+"/"
+	cp := n
+	now := r.now().UTC()
+	cp.Meta.ID = notes.NewID()
+	cp.Meta.Title = n.Meta.Title + " (offline copy)"
+	cp.Meta.Path = path.Join(keepFolder(spaceName), n.Meta.Path)
+	cp.Meta.CreatedAt, cp.Meta.UpdatedAt = now, now
+	cp.Meta.Cover = strings.ReplaceAll(n.Meta.Cover, from, to)
+	cp.Body = strings.ReplaceAll(n.Body, from, to)
+	if _, err := r.local.PutNote(r.ctx, dest, cp, ""); err != nil {
+		return err
+	}
+	log.Printf("sync: kept a note of shared space %q as %q in the user's own space", spaceName, cp.Meta.Title)
+	r.conflicts++
+	return nil
+}
+
+// keepFolder is the folder offline copies from a shared space go to.
+func keepFolder(spaceName string) string {
+	name := strings.TrimSpace(strings.NewReplacer("/", "-", "\\", "-").Replace(spaceName))
+	if name == "" {
+		name = "Shared space"
+	}
+	return name + " (offline copies)"
+}
+
+// keepVault is the vault offline copies from shared spaces go to: the
+// first regular vault of the user's oldest own space on the device (a new
+// "Personal" space when there is none, which syncs like any other).
+func (r *run) keepVault() (string, error) {
+	if r.keepTo != "" {
+		return r.keepTo, nil
+	}
+	L, err := r.local.Structure(r.ctx)
+	if err != nil {
+		return "", err
+	}
+	own, _ := splitShared(L)
+	for _, sp := range own.Spaces {
+		for _, v := range own.Vaults {
+			if v.SpaceID == sp.ID && v.Type == "" {
+				r.keepTo = v.ID
+				return v.ID, nil
+			}
+		}
+	}
+	sp := api.SyncSpace{ID: notes.NewID(), Name: "Personal", CreatedAt: r.now().UTC()}
+	if err := r.local.PutSpace(r.ctx, sp); err != nil {
+		return "", err
+	}
+	v := api.SyncVault{ID: notes.NewID(), SpaceID: sp.ID, Name: "Notes"}
+	if err := r.local.PutVault(r.ctx, v); err != nil {
+		return "", err
+	}
+	r.keepTo = v.ID
+	return v.ID, nil
 }
 
 // syncPrefs merges the account prefs per key. A key one side never set
@@ -608,8 +985,11 @@ func collectionIndex(s api.SyncStructure) map[string]notes.CollectionMeta {
 	return m
 }
 
+// collection syncs one definition ("<space>/<id>"). In a space the user
+// only views, the server's definitions win and the device's own stay put.
 func (r *run) collection(key string, lC, rC map[string]notes.CollectionMeta) error {
 	spaceID, _, _ := strings.Cut(key, "/")
+	readOnly := r.viewer[spaceID]
 	l, lok := lC[key]
 	rc, rok := rC[key]
 	b, bok := r.st.Collections[key]
@@ -627,7 +1007,7 @@ func (r *run) collection(key string, lC, rC map[string]notes.CollectionMeta) err
 		switch {
 		case lh == rh:
 			r.st.Collections[key] = rh
-		case bok && rh == b:
+		case !readOnly && bok && rh == b:
 			return put(r.remote, l)
 		default:
 			return put(r.local, rc)
@@ -643,9 +1023,12 @@ func (r *run) collection(key string, lC, rC map[string]notes.CollectionMeta) err
 				return err
 			}
 		}
+		if readOnly {
+			return nil
+		}
 		return put(r.remote, l)
 	case rok:
-		if bok && collectionHash(rc) == b {
+		if !readOnly && bok && collectionHash(rc) == b {
 			err := r.remote.DeleteCollection(r.ctx, spaceID, rc.ID)
 			if err == nil {
 				delete(r.st.Collections, key)
@@ -708,6 +1091,11 @@ type scopeRun struct {
 	// as "deleted on the other side" (a cover only the frontmatter
 	// references has no refs to protect it either).
 	copied map[string]bool
+	// readOnly is set in a shared space the user only views: the server's
+	// state wins, the device's changes become offline copies in the user's
+	// own space (spaceName names the shared space for their folder).
+	readOnly  bool
+	spaceName string
 }
 
 // syncScope brings one scope in line on both sides. A scope with an
@@ -743,7 +1131,8 @@ func (r *run) syncScopeWith(scope string, lm, rm api.SyncManifest) error {
 		b = newScopeBase()
 		r.st.Scopes[scope] = b
 	}
-	s := &scopeRun{run: r, scope: scope, lm: lm, rm: rm, b: b, skip: map[string]bool{}, copied: map[string]bool{}}
+	s := &scopeRun{run: r, scope: scope, lm: lm, rm: rm, b: b, skip: map[string]bool{}, copied: map[string]bool{},
+		readOnly: r.readOnly[scope], spaceName: r.spaceNames[scope]}
 	for _, step := range []func() error{s.singletons, s.copyAttachments, s.notes, s.deleteAttachments, s.folders, s.lists} {
 		if err := step(); err != nil {
 			return err
@@ -759,8 +1148,11 @@ func (s *scopeRun) setBase(id string, info api.SyncNoteInfo) {
 
 // singletons merges a Notepad or daily note that is new on the device into
 // a different note with the same role on the server (its id survives), so
-// they don't end up side by side.
+// they don't end up side by side. A viewer's device has nothing to merge.
 func (s *scopeRun) singletons() error {
+	if s.readOnly {
+		return nil
+	}
 	for _, xid := range sortedKeys(s.lm.Notes) {
 		x, still := s.lm.Notes[xid]
 		if !still || s.skip[xid] {
@@ -864,6 +1256,15 @@ func (s *scopeRun) notes() error {
 		switch {
 		case lok && rok:
 			err = s.both(id, l, rn, b.Hash, bok)
+		case lok && (!bok || l.Hash != b.Hash) && s.readOnly:
+			// The server won't take it: the device's version becomes an
+			// offline copy in the user's own space, then the note goes, as
+			// on the server.
+			if err = s.keepLocal(id, l); err == nil {
+				if err = s.local.DeleteNote(s.ctx, s.scope, id, l.Hash); err == nil {
+					delete(s.b.Notes, id)
+				}
+			}
 		case lok && (!bok || l.Hash != b.Hash):
 			// New on the device, or changed there while the server deleted
 			// it: the server gets it (same id).
@@ -875,7 +1276,8 @@ func (s *scopeRun) notes() error {
 			if err = s.local.DeleteNote(s.ctx, s.scope, id, l.Hash); err == nil {
 				delete(s.b.Notes, id)
 			}
-		case rok && (!bok || rn.Hash != b.Hash):
+		case rok && (s.readOnly || !bok || rn.Hash != b.Hash):
+			// readOnly: a note deleted on the device comes back too.
 			var info api.SyncNoteInfo
 			if info, err = s.copyNote(s.remote, s.local, id, ""); err == nil {
 				s.setBase(id, info)
@@ -894,8 +1296,34 @@ func (s *scopeRun) notes() error {
 	return nil
 }
 
+// keepLocal makes the device's version of a note an offline copy in the
+// user's own space (readOnly scopes: the server won't take it). It then
+// counts as the base, so if taking the server's version (or deleting the
+// note) fails afterwards, the next run doesn't make a second copy.
+func (s *scopeRun) keepLocal(id string, l api.SyncNoteInfo) error {
+	if err := s.keep(s.scope, s.spaceName, id); err != nil {
+		return err
+	}
+	s.setBase(id, l)
+	return nil
+}
+
 // both handles a note both sides have.
 func (s *scopeRun) both(id string, l, rn api.SyncNoteInfo, base string, hasBase bool) error {
+	if s.readOnly && l.Hash != rn.Hash {
+		// The server's version wins; one the device changed becomes an
+		// offline copy first.
+		if !hasBase || l.Hash != base {
+			if err := s.keepLocal(id, l); err != nil {
+				return err
+			}
+		}
+		info, err := s.copyNote(s.remote, s.local, id, l.Hash)
+		if err == nil {
+			s.setBase(id, info)
+		}
+		return err
+	}
 	switch {
 	case l.Hash == rn.Hash:
 		s.setBase(id, rn)
@@ -983,12 +1411,15 @@ func (s *scopeRun) copyAttachments() error {
 			if err == nil {
 				s.b.Attachments[p] = rs
 			}
+		case lok && s.readOnly:
+			// The device's own file in a viewer's space: the server won't
+			// take it (the notes showing it become offline copies with it).
 		case lok && (!bok || s.referenced(p)):
 			if err = s.copyAttachment(s.local, s.remote, p); err == nil {
 				s.b.Attachments[p] = ls
 				s.copied[p] = true
 			}
-		case rok && (!bok || s.referenced(p)):
+		case rok && (s.readOnly || !bok || s.referenced(p)):
 			if err = s.copyAttachment(s.remote, s.local, p); err == nil {
 				s.b.Attachments[p] = rs
 				s.copied[p] = true
@@ -1026,6 +1457,8 @@ func (s *scopeRun) deleteAttachments() error {
 			if err = s.local.DeleteAttachment(s.ctx, s.scope, p); err == nil {
 				delete(s.b.Attachments, p)
 			}
+		case s.readOnly:
+			continue // a viewer's device deletes nothing on the server
 		default:
 			if err = s.remote.DeleteAttachment(s.ctx, s.scope, p); err == nil {
 				delete(s.b.Attachments, p)
@@ -1056,6 +1489,8 @@ func (s *scopeRun) copyAttachment(from, to side, p string) error {
 // folders: union; a folder goes only when the other side still has it as
 // in the base, and only while it's empty. Labels per folder, the server's
 // when both changed. The base changes only if both sides took the change.
+// In a viewer's space the server's folders and labels win; the device's own
+// folders stay put.
 func (s *scopeRun) folders() error {
 	lf, rf := set(s.lm.Folders), set(s.rm.Folders)
 	var toLocal, toRemote api.SyncFolderChange
@@ -1064,12 +1499,13 @@ func (s *scopeRun) folders() error {
 		switch {
 		case lf[p] && rf[p]:
 			next[p] = true
+		case lf[p] && !s.b.Folders[p] && s.readOnly:
 		case lf[p] && !s.b.Folders[p]:
 			toRemote.Create = append(toRemote.Create, p)
 			next[p] = true
 		case lf[p]:
 			toLocal.Remove = append(toLocal.Remove, p)
-		case rf[p] && !s.b.Folders[p]:
+		case rf[p] && (!s.b.Folders[p] || s.readOnly):
 			toLocal.Create = append(toLocal.Create, p)
 			next[p] = true
 		case rf[p]:
@@ -1080,6 +1516,9 @@ func (s *scopeRun) folders() error {
 	for _, p := range orderedIDs(sortedKeys(s.rm.Labels), sortedKeys(s.lm.Labels), sortedKeys(s.b.Labels)) {
 		b, bok := s.b.Labels[p]
 		v := pick(s.lm.Labels[p], s.rm.Labels[p], b, bok || s.b.Synced)
+		if s.readOnly {
+			v = s.rm.Labels[p]
+		}
 		if v != s.lm.Labels[p] {
 			if toLocal.Labels == nil {
 				toLocal.Labels = map[string]string{}
