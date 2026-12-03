@@ -124,6 +124,36 @@ export function SettingRow({ children, className }: { children: ReactNode; class
   );
 }
 
+/** A full-width button row inside a group ("Add a passkey", "Sign out",
+ *  "Create invite link"): accent text, red with `danger`. */
+export function ActionRow({
+  danger,
+  disabled,
+  onClick,
+  children,
+}: {
+  danger?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  const mobile = useIsMobileSettings();
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className={cx(
+        "flex min-h-[52px] w-full items-center justify-center gap-2 px-4 py-3 font-medium outline-none transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 active:bg-muted disabled:opacity-50",
+        mobile ? "text-[15px]" : "text-sm",
+        danger ? "text-red-600 dark:text-red-400" : "text-primary",
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
 function useTextClasses() {
   const mobile = useIsMobileSettings();
   return {

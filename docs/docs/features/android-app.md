@@ -28,7 +28,7 @@ Each later start shows the Nexote logo with a spinning ring from the moment you 
 
 Everything in the interface works on the phone alone: notes, the editor, journal, tags, search, collections, [Quick notes](./quick-notes) and threads, images, PDFs and note history. **Open** on a PDF shows it in the phone's PDF viewer.
 
-- **Accounts:** there is no sign-in. The app has one local user, so sign-out, passkeys and git sync are hidden. Paired with a server, the app manages people there: see [People and members](#people-and-members).
+- **Accounts:** there is no sign-in. The app has one local user, so sign-out, passkeys and git sync are hidden. Paired with a server, the app shows your account there and manages people: see [People and members](#people-and-members) and [Account](#account).
 - **AI and voice memos:** the phone connects to your AI and speech-to-text endpoints directly. The addresses in **Settings › AI** must be reachable from the phone, for example in the home network or over Tailscale. See [AI](./ai).
 - **Sharing to Nexote:** in the share menu of another app, **Nexote** opens Quick notes with the shared text or link in the composer and shared images attached. Nothing is posted until you send it.
 - **Back button:** Back closes the open sheet, dialog or settings page first, then returns to the note pane, then to the previous note. With nothing left to go back to, it leaves the app.
@@ -84,9 +84,11 @@ When the owner removes you from the space or deletes it, the app removes its cop
 While the app is paired, it manages people on the server, as your server account and with its rights. These pages need a connection; the server checks every change, as in the browser.
 
 - **Space members:** in a space's settings (long-press the space in the space pane, or **Space settings**), the owner sees the members, changes their roles (Owner, Editor, Viewer), removes them and adds people with an account on the server. Members of a space shared with you see the member list and can leave the space. The app syncs right after a change, so roles and member counts arrive on the phone. Without a pairing, the space settings say that pairing is needed to share a space.
-- **Users (admins):** if your server account is an admin, **Settings › Users** appears: the server's accounts with their roles, deactivating and reactivating them, recovery links, and invite links for new people. Invite and recovery links point to the server; copy them and send them privately.
+- **Users (admins):** if your server account is an admin, **Settings › Users** appears. The **Accounts** group lists them with a picture, their role and when they were last active; tapping one opens a menu with the role (Admin/Member), a recovery link and deactivating (with a confirmation; reactivating works the same way). **Open links** lists unused invite and recovery links with their expiry and can revoke them; used and expired ones are folded away below. **Create invite link** makes a link for a new member or admin. All links point to the server; copy and send them privately.
 
-Spaces you create on the phone reach the server with the next sync; add members once they are there.
+### Account
+
+**Settings › Account** is your paired server account: the profile card with picture, display name, `@username` and role badge, then display name and username. The picture and the name can be changed here (the server accepts the change at once); the passkeys are listed and can be renamed or removed, but new ones are added in the browser — a passkey belongs to the server's website, and the page says where. Instead of signing out, the last row opens **Settings › Server** for the sync status and Disconnect. Without a pairing, the settings list shows a card that leads to the pairing instead.
 
 ## Your files
 

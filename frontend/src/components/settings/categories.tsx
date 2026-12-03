@@ -99,7 +99,8 @@ const SETTINGS_NAV: SettingsNav = [
     categories: [
       // Without other accounts only server things remain: the name and
       // picture are for the other members, the rest is passkeys and sign-out.
-      { id: "account", label: "Account", icon: UserRound, Section: AccountSettings, serverOnly: true },
+      // The paired app shows the server account.
+      { id: "account", label: "Account", icon: UserRound, Section: AccountSettings, serverOnly: true, remoteOk: true },
       { id: "devices", label: "Devices", icon: Smartphone, Section: DevicesSettings, serverOnly: true },
       { id: "users", label: "Users", icon: Users, Section: UsersSettings, adminOnly: true, serverOnly: true, remoteOk: true },
     ],

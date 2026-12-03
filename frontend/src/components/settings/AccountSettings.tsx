@@ -1,14 +1,16 @@
 "use client";
 
-import { Camera, Check, KeyRound, LogOut, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Camera, Check, KeyRound, LogOut, Pencil, Plus, Server, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useAuth } from "@/components/auth/AuthProvider";
 import { UserAvatar } from "@/components/spaces/SpaceAvatar";
-import { api, type PasskeyInfo } from "@/lib/api";
+import { api, type AuthUser, type PasskeyInfo } from "@/lib/api";
+import { useLocalSync } from "@/lib/local-sync";
 import { squareImage } from "@/lib/avatar-image";
 import { passkeyErrorMessage, registerPasskey } from "@/lib/webauthn";
 import {
+  ActionRow,
   IconButton,
   InfoItem,
   SettingGroup,
@@ -25,9 +27,21 @@ import {
 
 const dateFormat: Intl.DateTimeFormatOptions = { year: "numeric", month: "short", day: "numeric" };
 
-/** The signed-in account: name, passkeys, sign out. */
+/** The signed-in account: name, passkeys, sign out. In the Android app
+ *  paired with a server it is that server account (through the engine's
+ *  remote API): passkeys are added in the browser, and the connection is
+ *  ended in Settings › Server instead of signing out. */
 export function AccountSettings() {
-  const { user, logout, refresh } = useAuth();
+  const { user: authUser, remote, logout, refresh: refreshAuth } = useAuth();
+  const sync = useLocalSync().status;
+  const [fetched, setFetched] = useState<AuthUser | null>(null);
+  // Until the server answers, the connection status already knows the name.
+  const remoteBase: AuthUser | null =
+    remote && sync?.connected
+      ? { ...authUser, id: sync.user.id, username: sync.user.username, displayName: sync.user.displayName, role: remote.role, avatar: undefined }
+      : null;
+  const user = remote ? (fetched ?? remoteBase ?? authUser) : authUser;
+  const server = remote && sync?.connected ? serverHost(sync.server) : null;
   const [displayName, setDisplayName] = useState(user.displayName);
   const [nameStatus, setNameStatus] = useState<Status | null>(null);
   const [passkeys, setPasskeys] = useState<PasskeyInfo[] | null>(null);
@@ -41,11 +55,21 @@ export function AccountSettings() {
 
   const load = useCallback(async () => {
     try {
-      setPasskeys((await api.me()).passkeys);
+      const me = await api.me();
+      setPasskeys(me.passkeys);
+      setFetched(me.user);
     } catch (e) {
-      setStatus({ tone: "error", text: errorText(e, "Couldn't load your passkeys") });
+      setStatus({ tone: "error", text: errorText(e, "Couldn't load your account") });
     }
   }, []);
+
+  // The name arrives (or changes) after the first render in the app.
+  useEffect(() => setDisplayName(user.displayName), [user.displayName]);
+
+  const refresh = async () => {
+    await refreshAuth();
+    if (remote) await load();
+  };
 
   useEffect(() => {
     void load();
@@ -154,6 +178,8 @@ export function AccountSettings() {
         }}
       />
       <ProfileHeader
+        user={user}
+        server={server}
         busy={pictureBusy}
         status={pictureStatus}
         onPick={() => fileRef.current?.click()}
@@ -235,38 +261,76 @@ export function AccountSettings() {
             ),
           )
         )}
-        <ActionRow onClick={() => void addPasskey()} disabled={adding}>
-          <Plus className="h-4 w-4" />
-          {adding ? "Waiting for the passkey…" : "Add a passkey"}
-        </ActionRow>
+        {server ? (
+          <SettingItem
+            name="Add a passkey"
+            description={`Passkeys belong to the server's website: add new ones in the browser at ${server}.`}
+          />
+        ) : (
+          <ActionRow onClick={() => void addPasskey()} disabled={adding}>
+            <Plus className="h-4 w-4" />
+            {adding ? "Waiting for the passkey…" : "Add a passkey"}
+          </ActionRow>
+        )}
       </SettingGroup>
 
-      <SettingGroup>
-        <ActionRow danger onClick={() => void signOut()} disabled={signingOut}>
-          <LogOut className="h-4 w-4" />
-          Sign out
-        </ActionRow>
-      </SettingGroup>
-      <p className="mt-2 px-4 text-center text-xs leading-snug text-muted-foreground">
-        Signing out also removes the notes cached on this device.
-      </p>
+      {server ? (
+        <>
+          <SettingGroup>
+            <ActionRow
+              onClick={() => window.dispatchEvent(new CustomEvent("nexote:open-settings", { detail: "server" }))}
+            >
+              <Server className="h-4 w-4" />
+              Server connection
+            </ActionRow>
+          </SettingGroup>
+          <p className="mt-2 px-4 text-center text-xs leading-snug text-muted-foreground">
+            Sync status, Sync now and Disconnect live in Settings › Server.
+          </p>
+        </>
+      ) : (
+        <>
+          <SettingGroup>
+            <ActionRow danger onClick={() => void signOut()} disabled={signingOut}>
+              <LogOut className="h-4 w-4" />
+              Sign out
+            </ActionRow>
+          </SettingGroup>
+          <p className="mt-2 px-4 text-center text-xs leading-snug text-muted-foreground">
+            Signing out also removes the notes cached on this device.
+          </p>
+        </>
+      )}
     </SettingsPage>
   );
 }
 
+/** "https://notes.example.com" → "notes.example.com". */
+function serverHost(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}
+
 /** The account at a glance: picture (tap to change), name, username, role. */
 function ProfileHeader({
+  user,
+  server,
   busy,
   status,
   onPick,
   onRemove,
 }: {
+  user: AuthUser;
+  /** The paired server's host, in the Android app. */
+  server: string | null;
   busy: boolean;
   status: Status | null;
   onPick: () => void;
   onRemove?: () => void;
 }) {
-  const { user } = useAuth();
   const mobile = useIsMobileSettings();
   const admin = user.role === "admin";
   return (
@@ -303,6 +367,7 @@ function ProfileHeader({
             {admin ? "Admin" : "Member"}
           </span>
         </div>
+        {server && <div className="mt-1 truncate text-xs text-muted-foreground">Account on {server}</div>}
         <div className={cx("mt-2 text-xs", mobile && "px-2")}>
           {status ? (
             <StatusText status={status} />
@@ -323,34 +388,5 @@ function ProfileHeader({
         </div>
       </div>
     </section>
-  );
-}
-
-/** A full-width button row inside a group ("Add a passkey", "Sign out"). */
-function ActionRow({
-  danger,
-  disabled,
-  onClick,
-  children,
-}: {
-  danger?: boolean;
-  disabled?: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  const mobile = useIsMobileSettings();
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className={cx(
-        "flex min-h-[52px] w-full items-center justify-center gap-2 px-4 py-3 font-medium outline-none transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 active:bg-muted disabled:opacity-50",
-        mobile ? "text-[15px]" : "text-sm",
-        danger ? "text-red-600 dark:text-red-400" : "text-primary",
-      )}
-    >
-      {children}
-    </button>
   );
 }

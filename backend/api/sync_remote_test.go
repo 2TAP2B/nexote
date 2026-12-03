@@ -41,7 +41,23 @@ func TestRemoteAPIKeepsTheWebPermissions(t *testing.T) {
 	e.expect(e.device("POST", "/api/sync/remote/admin/invites", map[string]string{"role": "member"}), http.StatusCreated, "admin invite")
 	// Anything outside the whitelist is not there.
 	e.expect(e.device("GET", "/api/sync/remote/vaults", nil), http.StatusNotFound, "vaults via remote")
-	e.expect(e.device("PATCH", "/api/sync/remote/me", map[string]string{"displayName": "x"}), http.StatusNotFound, "profile via remote")
+	// (405: only PATCH/DELETE exist under /me/passkeys/{id}, not this POST.)
+	e.expect(e.device("POST", "/api/sync/remote/me/passkeys/begin", nil), http.StatusMethodNotAllowed, "new passkey via remote")
+	e.expect(e.device("GET", "/api/sync/remote/me/prefs", nil), http.StatusNotFound, "prefs via remote")
+	// Her own profile: the device's account, not anyone else's.
+	e.expect(e.device("PATCH", "/api/sync/remote/me", map[string]string{"displayName": "Alice Phone"}), http.StatusOK, "profile via remote")
+	rec = e.device("GET", "/api/sync/remote/me", nil)
+	e.expect(rec, http.StatusOK, "me via remote")
+	var me struct {
+		User struct {
+			ID          string `json:"id"`
+			DisplayName string `json:"displayName"`
+		} `json:"user"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &me)
+	if me.User.DisplayName != "Alice Phone" || me.User.ID != hello.User.ID {
+		t.Errorf("me via remote = %+v, want the device's user renamed", me.User)
+	}
 
 	// The device token still works nowhere else, and a session can't use
 	// the remote API.

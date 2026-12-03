@@ -23,6 +23,15 @@ func (h *Handler) remoteRoutes() http.Handler {
 	// People directory (adding members) and their pictures.
 	mux.HandleFunc("GET /api/users", h.listDirectory)
 	mux.HandleFunc("GET /api/users/{id}/avatar", h.getUserAvatar)
+	// The device's own account (Settings › Account): profile, picture and
+	// passkey names. New passkeys can't be made from the app: WebAuthn binds
+	// them to the server's site, so adding stays in the browser.
+	mux.HandleFunc("GET /api/me", h.getMe)
+	mux.HandleFunc("PATCH /api/me", h.updateMe)
+	mux.HandleFunc("PUT /api/me/avatar", h.setMyAvatar)
+	mux.HandleFunc("DELETE /api/me/avatar", h.removeMyAvatar)
+	mux.HandleFunc("PATCH /api/me/passkeys/{id}", h.renamePasskey)
+	mux.HandleFunc("DELETE /api/me/passkeys/{id}", h.removePasskey)
 	// Space members (owners change them; members may list and leave).
 	mux.HandleFunc("GET /api/spaces/{id}/members", h.listMembers)
 	mux.HandleFunc("PUT /api/spaces/{id}/members/{userId}", h.setMember)

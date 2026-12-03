@@ -879,9 +879,10 @@ export const api = {
   inviteFinish: (token: string, input: CeremonyFinish) =>
     request<{ user: AuthUser }>(`/api/auth/invites/${encodeURIComponent(token)}/finish`, json("POST", input)),
 
-  // --- The logged-in account ---
-  me: () => request<{ user: AuthUser; passkeys: PasskeyInfo[] }>("/api/me"),
-  updateMe: (input: { displayName: string }) => request<{ user: AuthUser }>("/api/me", json("PATCH", input)),
+  // --- The logged-in account (in the paired Android app: the server account;
+  //     adding passkeys stays in the browser, WebAuthn binds them to its site) ---
+  me: () => request<{ user: AuthUser; passkeys: PasskeyInfo[] }>(accountPath("/api/me")),
+  updateMe: (input: { displayName: string }) => request<{ user: AuthUser }>(accountPath("/api/me"), json("PATCH", input)),
   /** Cross-device preferences ({} when none): where the Notepad lives, … */
   getPrefs: () => request<{ prefs: Record<string, string> }>("/api/me/prefs"),
   updatePrefs: (
@@ -891,16 +892,17 @@ export const api = {
   setAvatar: async (picture: Blob) => {
     const form = new FormData();
     form.append("file", picture, "avatar");
-    const res = await fetch("/api/me/avatar", { method: "PUT", body: form });
-    if (!res.ok) throw await failure(res, "/api/me/avatar");
+    const path = accountPath("/api/me/avatar");
+    const res = await fetch(path, { method: "PUT", body: form });
+    if (!res.ok) throw await failure(res, path);
     return (await res.json()) as { user: AuthUser };
   },
-  removeAvatar: () => request<{ user: AuthUser }>("/api/me/avatar", json("DELETE")),
+  removeAvatar: () => request<{ user: AuthUser }>(accountPath("/api/me/avatar"), json("DELETE")),
   addPasskeyBegin: () => request<CeremonyStart>("/api/me/passkeys/begin", json("POST", {})),
   addPasskeyFinish: (input: CeremonyFinish) => request<PasskeyInfo>("/api/me/passkeys/finish", json("POST", input)),
   renamePasskey: (id: string, name: string) =>
-    request<void>(`/api/me/passkeys/${encodeURIComponent(id)}`, json("PATCH", { name })),
-  removePasskey: (id: string) => request<void>(`/api/me/passkeys/${encodeURIComponent(id)}`, json("DELETE")),
+    request<void>(accountPath(`/api/me/passkeys/${encodeURIComponent(id)}`), json("PATCH", { name })),
+  removePasskey: (id: string) => request<void>(accountPath(`/api/me/passkeys/${encodeURIComponent(id)}`), json("DELETE")),
   /** Active accounts, to add as space members. */
   listUsers: () => request<{ users: DirectoryUser[] }>(accountPath("/api/users")),
 

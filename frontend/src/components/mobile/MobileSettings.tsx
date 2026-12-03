@@ -1,11 +1,14 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Server, X } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Fragment, useEffect, useMemo, useState } from "react";
 
 import { useAuth } from "@/components/auth/AuthProvider";
 import { UserAvatar } from "@/components/spaces/SpaceAvatar";
+import { api, type AuthUser } from "@/lib/api";
+import { isAndroidApp } from "@/lib/app-info";
+import { useLocalSync } from "@/lib/local-sync";
 import { COLOR_SCHEMES, THEME_MODES } from "@/components/settings/AppearanceSettings";
 import {
   requestedCategory,
@@ -86,23 +89,30 @@ export default function MobileSettings({ open, onClose, colorScheme, onColorSche
           ) : (
             <div className="px-4 pb-12 pt-1">
               {/* The account as a card on top (like the phone's own settings):
-                  who is signed in, at a glance; it opens the Account page. */}
-              {CATEGORIES.some((c) => c.id === "account") && (
-                <button
-                  type="button"
-                  onClick={() => setPage("account")}
-                  className="mt-4 flex w-full items-center gap-3.5 rounded-xl border border-border/70 bg-muted/40 px-3.5 py-3.5 text-left transition-colors active:bg-muted"
-                >
-                  <UserAvatar name={user.displayName} userId={user.id} avatar={user.avatar} size={56} />
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate text-[17px] font-semibold">{user.displayName}</span>
-                    <span className="mt-0.5 truncate text-[13px] text-muted-foreground">
-                      @{user.username} · {user.role === "admin" ? "Admin" : "Member"}
+                  who is signed in, at a glance; it opens the Account page.
+                  The app without a server offers pairing there instead. */}
+              {CATEGORIES.some((c) => c.id === "account") ? (
+                <AccountCard onClick={() => setPage("account")} />
+              ) : (
+                isAndroidApp &&
+                CATEGORIES.some((c) => c.id === "server") && (
+                  <button
+                    type="button"
+                    onClick={() => setPage("server")}
+                    className="mt-4 flex w-full items-center gap-3.5 rounded-xl border border-border/70 bg-muted/40 px-3.5 py-3.5 text-left transition-colors active:bg-muted"
+                  >
+                    <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
+                      <Server size={24} />
                     </span>
-                    <span className="mt-0.5 text-xs text-muted-foreground">Profile, passkeys, sign out</span>
-                  </span>
-                  <ChevronRight size={18} className="shrink-0 text-muted-foreground" />
-                </button>
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate text-[17px] font-semibold">Notes on this phone</span>
+                      <span className="mt-0.5 text-[13px] leading-snug text-muted-foreground">
+                        Pair with your Nexote server to sync, share spaces and manage your account
+                      </span>
+                    </span>
+                    <ChevronRight size={18} className="shrink-0 text-muted-foreground" />
+                  </button>
+                )
               )}
               {NAV.map((group, i) => {
                 const categories = group.categories.filter((c) => c.id !== "account");
@@ -158,6 +168,57 @@ function CircleBtn({ label, onClick, children }: { label: string; onClick: () =>
       className="flex h-10 w-10 items-center justify-center rounded-full bg-muted/80 text-foreground transition-transform active:scale-95"
     >
       {children}
+    </button>
+  );
+}
+
+/** Who is signed in: the account here, or in the paired app the server
+ *  account (its picture comes from the server). */
+function AccountCard({ onClick }: { onClick: () => void }) {
+  const { user, remote } = useAuth();
+  const sync = useLocalSync().status;
+  const [serverUser, setServerUser] = useState<AuthUser | null>(null);
+  const remoteId = remote?.id ?? null;
+  useEffect(() => {
+    if (!remoteId) return;
+    let live = true;
+    api.me().then(
+      (me) => live && setServerUser(me.user),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [remoteId]);
+  const shown: AuthUser =
+    remote && sync?.connected
+      ? (serverUser ?? { ...user, id: sync.user.id, username: sync.user.username, displayName: sync.user.displayName, role: remote.role, avatar: undefined })
+      : user;
+  let host = "";
+  if (remote && sync?.connected) {
+    try {
+      host = new URL(sync.server).host;
+    } catch {
+      host = sync.server;
+    }
+  }
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="mt-4 flex w-full items-center gap-3.5 rounded-xl border border-border/70 bg-muted/40 px-3.5 py-3.5 text-left transition-colors active:bg-muted"
+    >
+      <UserAvatar name={shown.displayName} userId={shown.id} avatar={shown.avatar} size={56} />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-[17px] font-semibold">{shown.displayName}</span>
+        <span className="mt-0.5 truncate text-[13px] text-muted-foreground">
+          @{shown.username} · {shown.role === "admin" ? "Admin" : "Member"}
+        </span>
+        <span className="mt-0.5 truncate text-xs text-muted-foreground">
+          {host ? `Account on ${host}` : "Profile, passkeys, sign out"}
+        </span>
+      </span>
+      <ChevronRight size={18} className="shrink-0 text-muted-foreground" />
     </button>
   );
 }
