@@ -1,6 +1,19 @@
 "use client";
 
-import { ArrowDown, CircleCheck, Copy, FilePlus, MessageSquarePlus, MessagesSquare, Pencil, Pin, PinOff, Trash2, X } from "lucide-react";
+import {
+  ArrowDown,
+  CircleCheck,
+  Copy,
+  FileInput,
+  FilePlus,
+  MessageSquarePlus,
+  MessagesSquare,
+  Pencil,
+  Pin,
+  PinOff,
+  Trash2,
+  X,
+} from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { SyncDot } from "@/components/SyncDot";
@@ -11,6 +24,7 @@ import { isAndroidApp } from "@/lib/app-info";
 import { copyText } from "@/lib/clipboard";
 import { localDateKey, makeSnippet } from "@/lib/note-utils";
 import {
+  appendMemosToBody,
   appendNotepadEntry,
   findNotepad,
   memoToNote,
@@ -52,6 +66,7 @@ import { MemoComposer } from "./MemoComposer";
 import { MobileActionSheet, type SheetAction } from "./MobileActionSheet";
 import { SHELL_PALETTE } from "./mobileTheme";
 import { NotebookPicker } from "./NotebookPicker";
+import { NoteChooser, type ChosenNote } from "./NoteChooser";
 import { useVisualViewport } from "./useVirtualKeyboardInset";
 
 // Quick capture: a chat-style pad in the dashboard's right pane (swipe left on
@@ -149,6 +164,8 @@ export default function QuickCapturePane({
   const [tagFilter, setTagFilter] = useState<string | null>(null);
   // The memos waiting for a thread to be added to (selection › Add to thread).
   const [threadPicking, setThreadPicking] = useState<NotepadEntry[] | null>(null);
+  // The memos waiting for a note to be added to (Add to note).
+  const [notePicking, setNotePicking] = useState<NotepadEntry[] | null>(null);
   // A swipe is starting a thread: a second swipe meanwhile is ignored.
   const [threading, setThreading] = useState(false);
   const threadingRef = useRef(false);
@@ -693,6 +710,50 @@ export default function QuickCapturePane({
     }
   };
 
+  // "Add to note": the memos go to the end of an existing note (in pad
+  // order), then leave the notepad — moved, not copied. The note is read
+  // fresh and written with its version, so an edit elsewhere in between is
+  // never overwritten (a conflict re-reads and tries again).
+  const addToNote = async (list: NotepadEntry[], note: ChosenNote) => {
+    if (list.length === 0) return;
+    setError(null);
+    if (isEditing(list)) cancelEdit();
+    let title = note.title;
+    try {
+      for (let attempt = 0; ; attempt++) {
+        const current = await api.get(note.vaultId, note.id);
+        try {
+          const saved = await api.update(note.vaultId, note.id, {
+            body: appendMemosToBody(current.body, list),
+            expectedUpdatedAt: current.updatedAt,
+          });
+          title = saved.title;
+          break;
+        } catch (e) {
+          if (!(e instanceof ApiError && e.status === 409) || attempt >= 2) throw e;
+        }
+      }
+    } catch (e) {
+      setError(errorText(e, "Couldn't add to the note"));
+      return;
+    }
+    void refreshNoteBody(note.id);
+    const open = {
+      label: "Open",
+      run: () => {
+        onBack();
+        void openNoteInVault(note.vaultId, note.id);
+      },
+    };
+    try {
+      const taken = await takeFromNotepad(list);
+      showToast(taken ? `Added to “${title}”` : `Added to “${title}” — the memos changed elsewhere, so they stay`, open);
+    } catch (e) {
+      showToast(`Added to “${title}”`, open);
+      setError(errorText(e, "Couldn't remove the memos from the notepad"));
+    }
+  };
+
   // Runs a selection action, leaving selection mode.
   const onSelection = (action: (list: NotepadEntry[]) => void) => () => {
     const list = selected;
@@ -718,6 +779,7 @@ export default function QuickCapturePane({
         ? [{ label: "Add to thread…", icon: <MessageSquarePlus size={19} />, onClick: () => setThreadPicking([entry]) }]
         : []),
       { label: "Make note", icon: <FilePlus size={19} />, onClick: () => makeNote([entry]) },
+      { label: "Add to note…", icon: <FileInput size={19} />, onClick: () => setNotePicking([entry]) },
     ],
     [{ label: "Delete", icon: <Trash2 size={19} />, danger: true, onClick: () => void deleteMemos([entry]) }],
   ];
@@ -783,6 +845,9 @@ export default function QuickCapturePane({
               </HeaderButton>
               <HeaderButton label="Make note" disabled={selected.length === 0} onClick={onSelection(makeNote)}>
                 <FilePlus size={18} />
+              </HeaderButton>
+              <HeaderButton label="Add to note" disabled={selected.length === 0} onClick={onSelection(setNotePicking)}>
+                <FileInput size={18} />
               </HeaderButton>
               <HeaderButton
                 label="Add to thread"
@@ -1061,6 +1126,18 @@ export default function QuickCapturePane({
             })),
           ]}
           onClose={() => setThreadPicking(null)}
+        />
+      )}
+      {notePicking && (
+        <NoteChooser
+          title="Add to note"
+          description={`${notePicking.length === 1 ? "The memo goes" : `The ${notePicking.length} memos go`} to the end of the note you pick.`}
+          onPick={(note) => {
+            const list = notePicking;
+            setNotePicking(null);
+            void addToNote(list, note);
+          }}
+          onClose={() => setNotePicking(null)}
         />
       )}
     </section>

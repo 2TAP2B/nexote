@@ -155,6 +155,15 @@ export function memoToNote(entry: NotepadEntry, titleHeading: boolean): { title:
   return { title, body: `## ${title}\n\n${restText ? `${restText}\n` : ""}` };
 }
 
+/** A note's body with memos added at its end (in pad order, a blank line
+ *  between them), for "Add to note". */
+export function appendMemosToBody(body: string, entries: Pick<NotepadEntry, "text">[]): string {
+  const added = entries.map((e) => e.text.trim()).filter(Boolean).join("\n\n");
+  if (!added) return body;
+  const before = body.replace(/\s+$/, "");
+  return before ? `${before}\n\n${added}\n` : `${added}\n`;
+}
+
 // Reads the entries back. Accepts "*" bullets and blank lines between items
 // too: that's how the rich editor re-serializes the list once the note has
 // been edited there.

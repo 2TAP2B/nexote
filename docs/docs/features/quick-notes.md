@@ -50,9 +50,10 @@ New memos are written into the latest version of the Notepad on the server, so m
 | Start thread | Turn the memo into a [thread](#threads), like swiping it left. |
 | Add to thread | Add the memo to an existing thread as a reply. It keeps its original time and leaves the Notepad. |
 | Make note | Turn the memo into a new note. |
+| Add to note | Add the memo to the end of an existing note you pick. It leaves the Notepad. |
 | Delete | Remove the memo. A toast offers Undo for five seconds, as long as the Notepad has not changed since. |
 
-To act on several memos at once, tap **Select memos** in the header, tick the circles, and use the actions in the header (copy, make one note, add to a thread, pin, delete).
+To act on several memos at once, tap **Select memos** in the header, tick the circles, and use the actions in the header (copy, make one note, add to a note, add to a thread, pin, delete).
 
 Memos show their Markdown formatted. When you have scrolled up, a small arrow at the bottom right jumps back to the latest memo.
 
@@ -67,6 +68,10 @@ A bar under the header shows the first pinned item and how many there are: pinne
 The target is set in **Settings › Features › Quick notes › Notebook for memo notes**. The default, "Ask the first time", shows a sheet that asks for a vault or folder ("notebook") and remembers the answer. Read-only vaults and Collections vaults are not offered.
 
 Images stay in the Notepad's folder; the new note links to them there.
+
+### Add to note
+
+**Add to note** puts the selected memos at the end of a note that already exists, for example a shopping list or a project note. A sheet lists the notes you can write to across your spaces, newest first, with a search field for titles and folders. The memos are added in their Notepad order, separated by a blank line, without their times, and then removed from the Notepad. A toast offers to open the note. If someone edits the note at the same moment, the memos are added to the newest version rather than overwriting it.
 
 ## Voice memos
 
