@@ -101,6 +101,76 @@ export function deleteSelectedBlocks(state: EditorState): Transaction | null {
   return tr.setMeta(blockSelectKey, { type: "clear" } satisfies Meta);
 }
 
+/** What the selection bar can do to whole blocks at once. */
+export type BlockFormat = "bold" | "italic" | "strike" | "highlight" | "code" | "h1" | "h2" | "h3" | "text";
+
+const BLOCK_MARKS: Partial<Record<BlockFormat, string>> = {
+  bold: "strong",
+  italic: "emphasis",
+  strike: "strike_through",
+  highlight: "highlight",
+  code: "inlineCode",
+};
+
+/**
+ * A transaction formatting the selected blocks as a whole (one undo step),
+ * the selection kept. Marks toggle like the toolbar: added to all their text,
+ * or removed when all of it already has the mark. Headings and "text" change
+ * the type of the selected paragraphs and headings (h1 on blocks that are
+ * all h1 already turns them back into text); text inside lists, quotes or
+ * code blocks keeps its block type.
+ */
+export function formatSelectedBlocks(state: EditorState, format: BlockFormat): Transaction | null {
+  const { doc, schema } = state;
+  const ranges = normalized(doc, blockSelectState(state).selected).flatMap((pos) => {
+    const node = doc.nodeAt(pos);
+    return node ? [{ from: pos, to: pos + node.nodeSize, node }] : [];
+  });
+  if (ranges.length === 0) return null;
+  const tr = state.tr;
+
+  const markName = BLOCK_MARKS[format];
+  if (markName) {
+    const type = schema.marks[markName];
+    if (!type) return null;
+    // Text where the mark is allowed (not inside code blocks).
+    let any = false;
+    let all = true;
+    for (const { from, to } of ranges) {
+      doc.nodesBetween(from, to, (node, _pos, parent) => {
+        if (!node.isText || !node.text?.trim() || !parent?.type.allowsMarkType(type)) return;
+        any = true;
+        if (!type.isInSet(node.marks)) all = false;
+      });
+    }
+    if (!any) return null;
+    for (const { from, to } of ranges) {
+      if (all) tr.removeMark(from, to, type);
+      else {
+        // addMark would cover code blocks too: only where it's allowed.
+        doc.nodesBetween(from, to, (node, pos, parent) => {
+          if (node.isText && parent?.type.allowsMarkType(type)) tr.addMark(pos, pos + node.nodeSize, type.create());
+        });
+      }
+    }
+    return tr.docChanged ? tr : null;
+  }
+
+  const heading = schema.nodes.heading;
+  const paragraph = schema.nodes.paragraph;
+  if (!heading || !paragraph) return null;
+  const level = format === "text" ? 0 : Number(format.slice(1));
+  // Only top-level paragraphs and headings (a list item's paragraph stays one).
+  const blocks = ranges.filter(({ node }) => node.type === paragraph || node.type === heading);
+  if (blocks.length === 0) return null;
+  const already = level > 0 && blocks.every(({ node }) => node.type === heading && node.attrs.level === level);
+  for (const { from, to } of blocks) {
+    if (level === 0 || already) tr.setBlockType(from, to, paragraph);
+    else tr.setBlockType(from, to, heading, { level });
+  }
+  return tr.docChanged ? tr : null;
+}
+
 export function blockSelectPlugin(onChange: (state: BlockSelectState) => void) {
   return new Plugin<BlockSelectState>({
     key: blockSelectKey,
@@ -113,7 +183,18 @@ export function blockSelectPlugin(onChange: (state: BlockSelectState) => void) {
           const selected: number[] = [];
           for (const pos of value.selected) {
             const mapped = tr.mapping.mapResult(pos, 1);
-            if (!mapped.deleted && tr.doc.nodeAt(mapped.pos)) selected.push(mapped.pos);
+            if (!mapped.deleted && tr.doc.nodeAt(mapped.pos)) {
+              selected.push(mapped.pos);
+              continue;
+            }
+            // A step that only re-types or re-attributes the block (block
+            // formatting, Milkdown's heading ids) replaces its opening token,
+            // which counts as deleting the start: keep the block when the node
+            // now there holds the same content.
+            const before = tr.before.nodeAt(pos);
+            const at = tr.mapping.map(pos, -1);
+            const node = tr.doc.nodeAt(at);
+            if (before && node && node.content.eq(before.content)) selected.push(at);
           }
           next = { ...next, selected };
         }

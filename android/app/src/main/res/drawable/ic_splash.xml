@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The system launch screen's icon (Android 12+): 288dp, of which the
+     system shows a centered 192dp circle. The logo tile sits in it at the
+     size the loading screen shows it (120dp), so the hand-over from the
+     system's screen to the app's doesn't jump. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_logo_tile"
+    android:inset="84dp" />

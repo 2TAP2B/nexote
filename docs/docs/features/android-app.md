@@ -22,6 +22,8 @@ Android only lets an app work with files in a folder of your choice through this
 
 A new folder starts with an empty Default vault. A folder that already holds Nexote data opens with its notes, for example after reinstalling the app.
 
+Each later start shows the Nexote logo with a spinning ring from the moment you tap the icon until your notes are loaded, then fades into the app. The app starts its engine and the browser view at the same time and only shows the page once it has its data, so you never see a half-loaded screen. To see how long a start takes on your phone, connect it with USB debugging and run `adb logcat -s Nexote`: the line `app ready … ms after the process started` gives the time from the tap to the usable app.
+
 ## What works
 
 Everything in the interface works on the phone alone: notes, the editor, journal, tags, search, collections, [Quick notes](./quick-notes) and threads, images, PDFs and note history. **Open** on a PDF shows it in the phone's PDF viewer.

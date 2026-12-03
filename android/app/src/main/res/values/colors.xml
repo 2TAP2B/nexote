@@ -10,4 +10,6 @@
     <color name="accent">#7c6ff0</color>
     <!-- The background of frontend/public/icon-maskable-512.png. -->
     <color name="launcher_background">#1a1d29</color>
+    <!-- The logo's gray lines (frontend/public/icon.svg). -->
+    <color name="logo_line">#5c5f6b</color>
 </resources>

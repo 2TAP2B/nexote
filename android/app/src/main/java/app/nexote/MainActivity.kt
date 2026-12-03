@@ -1,6 +1,9 @@
 package app.nexote
 
 import android.Manifest
+import android.animation.ObjectAnimator
+import android.animation.PropertyValuesHolder
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
@@ -13,9 +16,13 @@ import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Process
+import android.os.SystemClock
 import android.provider.Settings
+import android.util.Log
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.AccelerateDecelerateInterpolator
 import android.webkit.CookieManager
 import android.webkit.MimeTypeMap
 import android.webkit.PermissionRequest
@@ -27,6 +34,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -90,7 +98,16 @@ class MainActivity : ComponentActivity() {
     // What the WebView has loaded; the cookie and the bridge are set up for it.
     private var loadedOrigin: String? = null
     private var bridgeOrigin: String? = null
-    private var pageVisible = false
+    // The page said it shows the app ("ready" over the bridge), or the
+    // fallback below decided so: the loading screen may go.
+    private var pageReady = false
+    // A page that never says ready (an error page, a page without the
+    // bridge) still gets shown, this long after it became visible.
+    private val readyFallback = Runnable { revealPage() }
+    private var loadingAnimator: ValueAnimator? = null
+    private var startLogged = false
+    // How long the first engine start took (for the start-up log line).
+    private var engineStartMs = -1L
     // The page to come back to after the activity was recreated.
     private var restoreUrl: String? = null
 
@@ -128,7 +145,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         prefs = AppPrefs(this)
         pageTheme = prefs.pageTheme
-        SyncWorker.schedule(this)
+        // WorkManager opens its database on first use: not on the way to the first frame.
+        shareThread.execute { SyncWorker.schedule(applicationContext) }
         applySystemBars()
         setContentView(R.layout.activity_main)
         root = findViewById(R.id.root)
@@ -257,17 +275,34 @@ class MainActivity : ComponentActivity() {
     // ---- Native screens ----
 
     private fun showScreen(next: Screen) {
+        val reveal = screen == Screen.Loading && next == Screen.Web && overlay.isVisible
         screen = next
-        applyOverlayBackground()
-        overlay.removeAllViews()
-        val onTop = next != Screen.Web
-        overlay.isVisible = onTop
+        loadingAnimator?.cancel()
+        loadingAnimator = null
+        overlay.animate().cancel()
+        overlay.alpha = 1f
         // Keep screen readers out of the page while a native screen covers it.
+        val onTop = next != Screen.Web
         webContainer.importantForAccessibility =
             if (onTop) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        if (reveal) {
+            // The loading screen fades into the page instead of cutting away.
+            overlay.animate().alpha(0f).setDuration(REVEAL_MS).withEndAction {
+                overlay.isVisible = false
+                overlay.alpha = 1f
+                overlay.removeAllViews()
+            }
+            return
+        }
+        applyOverlayBackground()
+        overlay.removeAllViews()
+        overlay.isVisible = onTop
         when (next) {
             Screen.Web -> Unit
-            Screen.Loading -> layoutInflater.inflate(R.layout.screen_loading, overlay, true)
+            Screen.Loading -> {
+                val view = layoutInflater.inflate(R.layout.screen_loading, overlay, true)
+                animateLoading(view)
+            }
             is Screen.Setup -> {
                 val view = layoutInflater.inflate(R.layout.screen_setup, overlay, true)
                 view.findViewById<TextView>(R.id.folder_path).text = next.folder.path
@@ -289,6 +324,24 @@ class MainActivity : ComponentActivity() {
                 view.findViewById<Button>(R.id.choose_folder).setOnClickListener { pickFolder(currentFolder()) }
             }
         }
+    }
+
+    // The logo breathes and the name fades in under it; on a quick start the
+    // page is there before the name shows.
+    private fun animateLoading(view: View) {
+        val logo = view.findViewById<ImageView>(R.id.loading_logo)
+        loadingAnimator = ObjectAnimator.ofPropertyValuesHolder(
+            logo,
+            PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.06f),
+            PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.06f),
+        ).apply {
+            duration = 900
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.REVERSE
+            interpolator = AccelerateDecelerateInterpolator()
+            start()
+        }
+        view.findViewById<TextView>(R.id.loading_name).animate().alpha(1f).setStartDelay(400).setDuration(300)
     }
 
     // ---- Data folder ----
@@ -425,6 +478,15 @@ class MainActivity : ComponentActivity() {
                 .onSuccess { bound -> showWeb(bound) }
                 .onFailure { e -> showScreen(Screen.Error(e.message ?: getString(R.string.error_unknown))) }
         }
+        // Chromium's start-up is the slowest part of a cold start after the
+        // engine's: create the WebView while the engine starts, not after.
+        if (webView == null) {
+            root.post {
+                if (!isDestroyed && webView == null) {
+                    webView = createWebView().also { webContainer.addView(it) }
+                }
+            }
+        }
     }
 
     // [then] runs on the main thread, only for the newest start.
@@ -432,10 +494,15 @@ class MainActivity : ComponentActivity() {
         val generation = ++startGeneration
         val port = runningPort ?: prefs.port
         engineThread.execute {
+            val started = SystemClock.uptimeMillis()
             val result = runCatching { Engine.start(this, prefs, folder, port) }
+            val took = SystemClock.uptimeMillis() - started
             runOnUiThread {
                 if (isDestroyed || generation != startGeneration) return@runOnUiThread
-                result.onSuccess { bound -> runningPort = bound }
+                result.onSuccess { bound ->
+                    runningPort = bound
+                    if (engineStartMs < 0) engineStartMs = took
+                }
                 then(result)
             }
         }
@@ -450,15 +517,16 @@ class MainActivity : ComponentActivity() {
             webContainer.addView(it)
         }
         if (origin == loadedOrigin && !reloadAfterStart) {
-            // Still loading: onPageCommitVisible takes the loading screen away.
-            if (pageVisible) showScreen(Screen.Web)
+            // Still loading: "ready" (or its fallback) takes the loading screen away.
+            if (pageReady) showScreen(Screen.Web)
             return
         }
         val url = restoreUrl?.takeIf { it.startsWith("$origin/") && !reloadAfterStart } ?: "$origin/"
         restoreUrl = null
         reloadAfterStart = false
         loadedOrigin = origin
-        pageVisible = false
+        pageReady = false
+        root.removeCallbacks(readyFallback)
         replyProxy = null
         attachBridge(view, origin)
         CookieManager.getInstance().run {
@@ -543,9 +611,9 @@ class MainActivity : ComponentActivity() {
             replyProxy = null
         }
 
-        override fun onPageCommitVisible(view: WebView, url: String?) = pageShown()
+        override fun onPageCommitVisible(view: WebView, url: String?) = pageVisible()
 
-        override fun onPageFinished(view: WebView, url: String?) = pageShown()
+        override fun onPageFinished(view: WebView, url: String?) = pageVisible()
 
         // A crashed or killed renderer would otherwise take the app down:
         // drop this WebView and load the page in a fresh one.
@@ -567,9 +635,28 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun pageShown() {
-        pageVisible = true
-        if (screen == Screen.Loading) showScreen(Screen.Web)
+    // The page is on screen, which for the app means its first paint (still
+    // without data). With the bridge, wait for its "ready"; without, show it.
+    private fun pageVisible() {
+        if (pageReady) return
+        if (bridgeOrigin != null && bridgeOrigin == loadedOrigin) {
+            root.removeCallbacks(readyFallback)
+            root.postDelayed(readyFallback, READY_FALLBACK_MS)
+        } else {
+            revealPage()
+        }
+    }
+
+    private fun revealPage() {
+        root.removeCallbacks(readyFallback)
+        pageReady = true
+        if (screen != Screen.Loading || loadedOrigin == null) return
+        if (!startLogged) {
+            startLogged = true
+            // adb logcat -s Nexote: how long a start takes on this phone.
+            Log.i(LOG_TAG, "app ready ${SystemClock.uptimeMillis() - Process.getStartUptimeMillis()} ms after the process started (engine: $engineStartMs ms)")
+        }
+        showScreen(Screen.Web)
     }
 
     private inner class ChromeClient : WebChromeClient() {
@@ -694,6 +781,7 @@ class MainActivity : ComponentActivity() {
             }
             "chooseFolder" -> pickFolder(currentFolder())
             "theme" -> applyPageTheme(message)
+            "ready" -> revealPage()
         }
     }
 
@@ -777,6 +865,9 @@ class MainActivity : ComponentActivity() {
         const val STATE_AWAITING_ACCESS = "awaitingAllFilesAccess"
         const val PAGE_BACK_SCRIPT = "window.__nexoteAndroidBack ? window.__nexoteAndroidBack() : false"
         const val BACK_TIMEOUT_MS = 1000L
+        const val READY_FALLBACK_MS = 4000L
+        const val REVEAL_MS = 180L
+        const val LOG_TAG = "Nexote"
         val HEX_COLOR = Regex("#[0-9a-fA-F]{6}")
         val EXTERNAL_SCHEMES = setOf("http", "https", "mailto", "tel", "geo")
     }

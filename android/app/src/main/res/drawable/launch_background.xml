@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The window's background from the tap on the icon until the activity
+     draws (before Android 12, which shows its own launch screen): the logo
+     where the loading screen puts it. MainActivity replaces it with a plain
+     color once its views are up. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/background" />
+    <item
+        android:width="120dp"
+        android:height="120dp"
+        android:drawable="@drawable/ic_logo_tile"
+        android:gravity="center" />
+</layer-list>

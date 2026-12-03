@@ -1,13 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- A platform theme keeps the APK free of AppCompat/Material; the night
-         variant lives in values-night. The light/dark parent also decides
-         the page's prefers-color-scheme (targetSdk 33+ WebView). -->
-    <style name="Theme.Nexote" parent="android:Theme.Material.Light.NoActionBar">
+         variant of the base lives in values-night, the Android 12+ launch
+         screen in values-v31. The light/dark parent also decides the page's
+         prefers-color-scheme (targetSdk 33+ WebView). -->
+    <style name="Base.Theme.Nexote" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:colorAccent">@color/accent</item>
         <item name="android:colorPrimary">@color/accent</item>
-        <item name="android:windowBackground">@color/background</item>
+        <!-- The logo from the tap on the icon on (MainActivity swaps in a
+             plain color once its loading screen is up). -->
+        <item name="android:windowBackground">@drawable/launch_background</item>
         <item name="android:textColorPrimary">@color/text_primary</item>
         <item name="android:textColorSecondary">@color/text_secondary</item>
     </style>
+
+    <style name="Theme.Nexote" parent="Base.Theme.Nexote" />
 </resources>

@@ -31,6 +31,7 @@ import { createPortal } from "react-dom";
 
 import {
   AtSign,
+  Bold,
   CalendarDays,
   Code,
   Code2,
@@ -41,10 +42,13 @@ import {
   Heading2,
   Heading3,
   Image as ImageIcon,
+  Italic,
   List,
   ListOrdered,
   ListTodo,
+  Pilcrow,
   Scissors,
+  Strikethrough,
   Table,
   TextQuote,
   Trash2,
@@ -67,6 +71,8 @@ import {
   blockSelectPlugin,
   blockSelectState,
   deleteSelectedBlocks,
+  formatSelectedBlocks,
+  type BlockFormat,
   selectedBlocksDoc,
   setBlockSelectMode,
   type BlockSelectState,
@@ -1090,6 +1096,24 @@ const MilkdownEditor = forwardRef<MilkdownEditorHandle, MilkdownEditorProps>(
         const tr = deleteSelectedBlocks(view.state);
         if (tr) view.dispatch(tr);
       });
+    const formatBlocks = (format: BlockFormat) =>
+      withView((view) => {
+        const tr = formatSelectedBlocks(view.state, format);
+        if (tr) view.dispatch(tr);
+      });
+    // Formats for the selection bar's upper row; highlight only with the
+    // extended markup switched on (like the toolbar).
+    const blockFormats: { format: BlockFormat; label: string; icon: ComponentType<{ size?: number }> }[] = [
+      { format: "bold", label: "Bold", icon: Bold },
+      { format: "italic", label: "Italic", icon: Italic },
+      { format: "strike", label: "Strikethrough", icon: Strikethrough },
+      ...(settings.calloutsAndHighlights ? [{ format: "highlight" as const, label: "Highlight", icon: Highlighter }] : []),
+      { format: "code", label: "Inline code", icon: Code },
+      { format: "h1", label: "Heading 1", icon: Heading1 },
+      { format: "h2", label: "Heading 2", icon: Heading2 },
+      { format: "h3", label: "Heading 3", icon: Heading3 },
+      { format: "text", label: "Plain text", icon: Pilcrow },
+    ];
 
     // The mobile nav pill sits where the selection bar goes: it hides while
     // the mode is on (MobileBottomPill listens).
@@ -2175,10 +2199,33 @@ const MilkdownEditor = forwardRef<MilkdownEditorHandle, MilkdownEditorProps>(
             createPortal(
               <div
                 className={
-                  "pointer-events-none fixed inset-x-0 z-[45] flex justify-center px-3" + (mobile ? " mob-shell-root" : "")
+                  "pointer-events-none fixed inset-x-0 z-[45] flex flex-col items-center gap-2 px-3" + (mobile ? " mob-shell-root" : "")
                 }
                 style={{ bottom: mobile ? "calc(env(safe-area-inset-bottom, 0px) + 12px)" : 24 }}
               >
+                {!readOnly && (
+                  <div
+                    role="toolbar"
+                    aria-label="Format selected blocks"
+                    className="pointer-events-auto flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full border border-border bg-background px-2 py-1 text-foreground shadow-xl [scrollbar-width:none]"
+                  >
+                    {blockFormats.map(({ format, label, icon: Icon }) => (
+                      <button
+                        key={format}
+                        type="button"
+                        aria-label={label}
+                        title={label}
+                        disabled={blockSel.selected.length === 0}
+                        // Keep the editor's state: no focus change on press.
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => formatBlocks(format)}
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full hover:bg-muted disabled:opacity-40"
+                      >
+                        <Icon size={17} />
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <div
                   role="toolbar"
                   aria-label="Block selection"

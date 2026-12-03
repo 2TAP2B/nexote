@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Nexote logo as the app icon shows it (frontend/public/icon.svg):
+     a rounded tile with the note on it. Launch screen and loading screen. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <path
+        android:fillColor="@color/launcher_background"
+        android:pathData="M96,0 H416 A96,96 0 0 1 512,96 V416 A96,96 0 0 1 416,512 H96 A96,96 0 0 1 0,416 V96 A96,96 0 0 1 96,0 Z" />
+    <path
+        android:strokeColor="@color/accent"
+        android:strokeWidth="16"
+        android:pathData="M152,80 H360 A24,24 0 0 1 384,104 V408 A24,24 0 0 1 360,432 H152 A24,24 0 0 1 128,408 V104 A24,24 0 0 1 152,80 Z" />
+    <path
+        android:strokeColor="@color/accent"
+        android:strokeWidth="12"
+        android:strokeLineCap="round"
+        android:pathData="M176,160 H336" />
+    <path
+        android:strokeColor="@color/logo_line"
+        android:strokeWidth="12"
+        android:strokeLineCap="round"
+        android:pathData="M176,220 H336 M176,280 H336 M176,340 H272" />
+</vector>

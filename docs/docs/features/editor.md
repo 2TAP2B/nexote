@@ -76,11 +76,12 @@ Any other text is kept as typed. An empty title template gives "Untitled". With 
 
 ## Block selection mode
 
-Block selection is for copying, cutting or deleting whole blocks, which is easier than dragging a text selection on a touchscreen.
+Block selection is for copying, cutting, deleting or formatting whole blocks, which is easier than dragging a text selection on a touchscreen.
 
 - Turn it on with **Select blocks** in the note header (desktop) or in the mobile editor toolbar. It is available in the rendered view.
 - While it is on, the note is read-only. Each tap or click selects or deselects one block; list items are selected one by one. Blocks do not have to be next to each other.
 - A floating bar offers **Copy**, **Cut** and **Delete**.
+- A second row above it formats every selected block at once: **Bold**, **Italic**, **Strikethrough**, **Highlight** (when callouts and highlights are on), **Inline code**, **Heading 1–3** and **Plain text**. Text styles work like the toolbar: they are added to all of the text, or removed when all of it already has them. Headings apply to selected paragraphs and headings; pressing the same heading again turns them back into plain text. List items, quotes and code blocks keep their type. The selection stays, so you can apply several styles in a row; after leaving the mode, **Undo** takes them back one by one.
 
 ## Callouts and highlights
 

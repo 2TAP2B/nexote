@@ -3,7 +3,9 @@
 // engine's own origin). Messages are JSON strings both ways:
 //   page → app: {"type":"hello"} once per page load, {"type":"chooseFolder"},
 //               {"type":"theme","dark","color":"#rrggbb"} after hello and on
-//               every theme change (the app paints the system bars with it)
+//               every theme change (the app paints the system bars with it),
+//               {"type":"ready"} once the app shows its data (the app's
+//               loading screen stays up until then)
 //   app → page: {"type":"info","folder","version"} as the answer to hello,
 //               {"type":"share","text","subject","files":[{name,type,data}]}
 //               for content shared from another app, each delivered once.
@@ -122,6 +124,9 @@ const pendingShares: AndroidShare[] = [];
 // the share was taken right away.
 let shareCount = 0;
 let shareHandler: ((share: AndroidShare) => boolean) | null = null;
+// markAndroidReady was called / its message went out (once per page load).
+let readyWanted = false;
+let readySent = false;
 const listeners = new Set<() => void>();
 
 const notify = () => listeners.forEach((l) => l());
@@ -154,6 +159,17 @@ export function startAndroidBridge(): void {
   bridge.addEventListener("message", receive);
   bridge.postMessage(JSON.stringify({ type: "hello" }));
   watchTheme();
+  if (readyWanted) markAndroidReady();
+}
+
+/** Tells the app the page shows the app with its data, so it takes its
+ *  loading screen away. Once per page load; before the bridge is up it is
+ *  sent as soon as it is. */
+export function markAndroidReady(): void {
+  readyWanted = true;
+  if (!bridge || readySent) return;
+  readySent = true;
+  bridge.postMessage(JSON.stringify({ type: "ready" }));
 }
 
 // --- Theme for the system bars ---

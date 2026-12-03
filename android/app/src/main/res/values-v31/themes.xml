@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+ always shows a launch screen of its own: the logo tile on
+         the app's background, at the place and size where the loading screen
+         (screen_loading.xml) takes over. -->
+    <style name="Theme.Nexote" parent="Base.Theme.Nexote">
+        <item name="android:windowSplashScreenBackground">@color/background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
+    </style>
+</resources>

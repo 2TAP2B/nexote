@@ -21,6 +21,7 @@ import { HOME_VAULT, NOTEPAD_TITLE } from "@/lib/notepad";
 import { OPEN_WIKILINK_EVENT } from "@/lib/editor-events";
 import { NOTE_CHANGE_EVENT, TREE_CHANGE_EVENT } from "@/lib/threads";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { markAndroidReady } from "@/lib/android-bridge";
 import { isAndroidApp } from "@/lib/app-info";
 import { merge3 } from "@/lib/merge3";
 import { PRESENCE_EVENT } from "@/components/EditingNow";
@@ -1288,6 +1289,14 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
       setLoading(false);
     })();
   }, [activeVaultId, refresh]);
+
+  // The Android app keeps its loading screen up until the first notes are
+  // on screen (two frames: rendered and painted), so the page never shows
+  // half-loaded behind it.
+  useEffect(() => {
+    if (loading || !isAndroidApp) return;
+    requestAnimationFrame(() => requestAnimationFrame(markAndroidReady));
+  }, [loading]);
 
   const openTab = useCallback(
     async (id: string) => {
