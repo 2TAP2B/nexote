@@ -14,7 +14,7 @@ Sessions last 30 days after the last use. When a session ends while the app is o
 
 ## Profile
 
-**Settings › Account › Profile** holds your display name and a profile picture. Upload any photo; the browser crops it to a centered square and scales it down before uploading (PNG, JPEG, GIF or WebP, up to 2 MB). The picture appears on your account button and in space member lists; without one, or when it can't be loaded (offline), your initials show instead.
+**Settings › Account** starts with your profile card: picture, display name, username and role. Tap or click the picture to upload a new one (**Remove picture** below the name takes it away); the browser crops it to a centered square and scales it down before uploading (PNG, JPEG, GIF or WebP, up to 2 MB). The picture appears on your account button and in space member lists; without one, or when it can't be loaded (offline), your initials show instead. Below the card you change your display name, then manage your passkeys and sign out. On the phone the same card sits at the top of the settings list, so you see who is signed in at a glance.
 
 ## Server roles
 

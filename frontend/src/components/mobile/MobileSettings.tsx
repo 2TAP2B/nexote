@@ -5,6 +5,7 @@ import { useTheme } from "next-themes";
 import { Fragment, useEffect, useMemo, useState } from "react";
 
 import { useAuth } from "@/components/auth/AuthProvider";
+import { UserAvatar } from "@/components/spaces/SpaceAvatar";
 import { COLOR_SCHEMES, THEME_MODES } from "@/components/settings/AppearanceSettings";
 import {
   requestedCategory,
@@ -84,21 +85,44 @@ export default function MobileSettings({ open, onClose, colorScheme, onColorSche
             </SettingsPlatformProvider>
           ) : (
             <div className="px-4 pb-12 pt-1">
-              {NAV.map((group, i) => (
-                <section key={group.label ?? i} className="mt-6">
-                  {group.label && (
-                    <h3 className="mb-1.5 px-4 text-[13px] font-semibold text-muted-foreground">{group.label}</h3>
-                  )}
-                  <div className="overflow-hidden rounded-xl border border-border/70 bg-muted/40">
-                    {group.categories.map((cat, j) => (
-                      <Fragment key={cat.id}>
-                        {j > 0 && <div className="ml-14 h-px bg-border/70" />}
-                        <NavRow category={cat} value={values[cat.id]} onClick={() => setPage(cat.id)} />
-                      </Fragment>
-                    ))}
-                  </div>
-                </section>
-              ))}
+              {/* The account as a card on top (like the phone's own settings):
+                  who is signed in, at a glance; it opens the Account page. */}
+              {CATEGORIES.some((c) => c.id === "account") && (
+                <button
+                  type="button"
+                  onClick={() => setPage("account")}
+                  className="mt-4 flex w-full items-center gap-3.5 rounded-xl border border-border/70 bg-muted/40 px-3.5 py-3.5 text-left transition-colors active:bg-muted"
+                >
+                  <UserAvatar name={user.displayName} userId={user.id} avatar={user.avatar} size={56} />
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate text-[17px] font-semibold">{user.displayName}</span>
+                    <span className="mt-0.5 truncate text-[13px] text-muted-foreground">
+                      @{user.username} · {user.role === "admin" ? "Admin" : "Member"}
+                    </span>
+                    <span className="mt-0.5 text-xs text-muted-foreground">Profile, passkeys, sign out</span>
+                  </span>
+                  <ChevronRight size={18} className="shrink-0 text-muted-foreground" />
+                </button>
+              )}
+              {NAV.map((group, i) => {
+                const categories = group.categories.filter((c) => c.id !== "account");
+                if (categories.length === 0) return null;
+                return (
+                  <section key={group.label ?? i} className="mt-6">
+                    {group.label && (
+                      <h3 className="mb-1.5 px-4 text-[13px] font-semibold text-muted-foreground">{group.label}</h3>
+                    )}
+                    <div className="overflow-hidden rounded-xl border border-border/70 bg-muted/40">
+                      {categories.map((cat, j) => (
+                        <Fragment key={cat.id}>
+                          {j > 0 && <div className="ml-14 h-px bg-border/70" />}
+                          <NavRow category={cat} value={values[cat.id]} onClick={() => setPage(cat.id)} />
+                        </Fragment>
+                      ))}
+                    </div>
+                  </section>
+                );
+              })}
             </div>
           )}
         </div>

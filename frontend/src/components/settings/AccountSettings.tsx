@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, KeyRound, LogOut, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Camera, Check, KeyRound, LogOut, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useAuth } from "@/components/auth/AuthProvider";
@@ -9,15 +9,17 @@ import { api, type PasskeyInfo } from "@/lib/api";
 import { squareImage } from "@/lib/avatar-image";
 import { passkeyErrorMessage, registerPasskey } from "@/lib/webauthn";
 import {
-  Button,
   IconButton,
+  InfoItem,
   SettingGroup,
   SettingItem,
   SettingsPage,
   StatusText,
   TextInput,
   TextSetting,
+  cx,
   errorText,
+  useIsMobileSettings,
   type Status,
 } from "./ui";
 
@@ -140,35 +142,25 @@ export function AccountSettings() {
 
   return (
     <SettingsPage title="Account">
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) void uploadPicture(file);
+        }}
+      />
+      <ProfileHeader
+        busy={pictureBusy}
+        status={pictureStatus}
+        onPick={() => fileRef.current?.click()}
+        onRemove={user.avatar ? () => void removePicture() : undefined}
+      />
+
       <SettingGroup heading="Profile">
-        <SettingItem
-          name="Picture"
-          description={pictureStatus ? <StatusText status={pictureStatus} /> : "Shown next to your name in spaces."}
-          leading={<UserAvatar name={user.displayName} userId={user.id} avatar={user.avatar} size={48} />}
-        >
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              e.target.value = "";
-              if (file) void uploadPicture(file);
-            }}
-          />
-          <Button disabled={pictureBusy} onClick={() => fileRef.current?.click()}>
-            {user.avatar ? "Change" : "Upload"}
-          </Button>
-          {user.avatar && (
-            <Button variant="danger" disabled={pictureBusy} onClick={() => void removePicture()}>
-              Remove
-            </Button>
-          )}
-        </SettingItem>
-        <SettingItem name="Username" description="Used to add you to spaces. Can't be changed.">
-          <span className="font-mono text-[13px] text-muted-foreground">@{user.username}</span>
-        </SettingItem>
         <TextSetting
           name="Display name"
           description={nameStatus ? <StatusText status={nameStatus} /> : "Shown to people you share spaces with."}
@@ -179,18 +171,16 @@ export function AccountSettings() {
           }}
           onCommit={() => void saveName()}
         />
-        <SettingItem name="Role" description={user.role === "admin" ? "Manages users, invites and server settings." : "Member"}>
-          <span className="text-[13px] text-muted-foreground">{user.role === "admin" ? "Admin" : "Member"}</span>
-        </SettingItem>
+        <InfoItem name="Username" value={`@${user.username}`} mono />
       </SettingGroup>
 
       <SettingGroup
-        heading="Passkeys"
+        heading={passkeys ? `Passkeys · ${passkeys.length}` : "Passkeys"}
         description={
           status ? (
             <StatusText status={status} />
           ) : (
-            "You sign in with a passkey (Face ID, Touch ID, Windows Hello, your phone or a security key). Add one per device you use, so losing a device doesn't lock you out."
+            "Sign in with Face ID, a fingerprint, Windows Hello or a security key. Add one per device, so losing one doesn't lock you out."
           )
         }
       >
@@ -218,11 +208,16 @@ export function AccountSettings() {
             ) : (
               <SettingItem
                 key={p.id}
-                leading={<KeyRound className="h-4 w-4 shrink-0 text-muted-foreground" />}
+                leading={
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary">
+                    <KeyRound className="h-4 w-4" />
+                  </span>
+                }
                 name={p.name}
                 description={
-                  `Added ${new Date(p.createdAt).toLocaleDateString(undefined, dateFormat)}` +
-                  (p.lastUsedAt ? ` · last used ${new Date(p.lastUsedAt).toLocaleDateString(undefined, dateFormat)}` : "")
+                  p.lastUsedAt
+                    ? `Last used ${new Date(p.lastUsedAt).toLocaleDateString(undefined, dateFormat)}`
+                    : `Added ${new Date(p.createdAt).toLocaleDateString(undefined, dateFormat)}`
                 }
               >
                 <IconButton label="Rename" onClick={() => setRenaming({ id: p.id, name: p.name })}>
@@ -240,22 +235,122 @@ export function AccountSettings() {
             ),
           )
         )}
-        <SettingItem name="Add a passkey" description="Creates a passkey on this device or a security key.">
-          <Button onClick={() => void addPasskey()} disabled={adding}>
-            <Plus className="h-4 w-4" />
-            {adding ? "Waiting…" : "Add"}
-          </Button>
-        </SettingItem>
+        <ActionRow onClick={() => void addPasskey()} disabled={adding}>
+          <Plus className="h-4 w-4" />
+          {adding ? "Waiting for the passkey…" : "Add a passkey"}
+        </ActionRow>
       </SettingGroup>
 
       <SettingGroup>
-        <SettingItem name="Sign out" description="Signs out on this device and removes your notes cached on it.">
-          <Button variant="danger" onClick={() => void signOut()} disabled={signingOut}>
-            <LogOut className="h-4 w-4" />
-            Sign out
-          </Button>
-        </SettingItem>
+        <ActionRow danger onClick={() => void signOut()} disabled={signingOut}>
+          <LogOut className="h-4 w-4" />
+          Sign out
+        </ActionRow>
       </SettingGroup>
+      <p className="mt-2 px-4 text-center text-xs leading-snug text-muted-foreground">
+        Signing out also removes the notes cached on this device.
+      </p>
     </SettingsPage>
+  );
+}
+
+/** The account at a glance: picture (tap to change), name, username, role. */
+function ProfileHeader({
+  busy,
+  status,
+  onPick,
+  onRemove,
+}: {
+  busy: boolean;
+  status: Status | null;
+  onPick: () => void;
+  onRemove?: () => void;
+}) {
+  const { user } = useAuth();
+  const mobile = useIsMobileSettings();
+  const admin = user.role === "admin";
+  return (
+    <section
+      className={cx(
+        "flex rounded-xl border border-border/70 bg-muted/40",
+        mobile ? "mt-4 flex-col items-center px-4 pb-5 pt-6 text-center" : "mt-7 items-center gap-5 px-5 py-5",
+      )}
+    >
+      <button
+        type="button"
+        onClick={onPick}
+        disabled={busy}
+        aria-label={user.avatar ? "Change picture" : "Upload a picture"}
+        title={user.avatar ? "Change picture" : "Upload a picture"}
+        className="relative shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-60"
+      >
+        <UserAvatar name={user.displayName} userId={user.id} avatar={user.avatar} size={mobile ? 88 : 72} />
+        <span className="absolute -bottom-0.5 -right-0.5 flex h-7 w-7 items-center justify-center rounded-full border-2 border-background bg-primary text-primary-foreground">
+          <Camera className="h-3.5 w-3.5" />
+        </span>
+      </button>
+      <div className={cx("min-w-0", mobile ? "mt-3" : "flex-1")}>
+        <div className={cx("truncate font-semibold text-foreground", mobile ? "text-xl" : "text-lg")}>{user.displayName}</div>
+        <div className={cx("mt-1 flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground", mobile && "justify-center")}>
+          <span className="font-mono">@{user.username}</span>
+          <span
+            className={cx(
+              "rounded-full px-2 py-0.5 text-[11px] font-semibold",
+              admin ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground",
+            )}
+            title={admin ? "Manages users, invites and server settings." : undefined}
+          >
+            {admin ? "Admin" : "Member"}
+          </span>
+        </div>
+        <div className={cx("mt-2 text-xs", mobile && "px-2")}>
+          {status ? (
+            <StatusText status={status} />
+          ) : onRemove ? (
+            <button
+              type="button"
+              onClick={onRemove}
+              disabled={busy}
+              className="font-medium text-red-600 hover:underline disabled:opacity-50 dark:text-red-400"
+            >
+              Remove picture
+            </button>
+          ) : (
+            <span className="text-muted-foreground">
+              {mobile ? "Tap" : "Click"} the picture to add one. Others see it next to your name.
+            </span>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** A full-width button row inside a group ("Add a passkey", "Sign out"). */
+function ActionRow({
+  danger,
+  disabled,
+  onClick,
+  children,
+}: {
+  danger?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  const mobile = useIsMobileSettings();
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className={cx(
+        "flex min-h-[52px] w-full items-center justify-center gap-2 px-4 py-3 font-medium outline-none transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 active:bg-muted disabled:opacity-50",
+        mobile ? "text-[15px]" : "text-sm",
+        danger ? "text-red-600 dark:text-red-400" : "text-primary",
+      )}
+    >
+      {children}
+    </button>
   );
 }
