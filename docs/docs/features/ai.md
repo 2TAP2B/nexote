@@ -36,7 +36,11 @@ The backend does not store the key or the request. The connection settings thems
 | Translate | English, German, French, Spanish, Chinese, Japanese |
 | Custom | A free-form prompt |
 
-The answer streams in as it is generated.
+The answer streams in as it is generated, then shows for review: **Accept** keeps it, **Reject** puts the text back.
+
+## AI on the whole note (phone and tablet)
+
+The note menu (⋮, or pull the note down from its top in the Android app) has the three most used actions for the **whole note**: **Improve writing**, **Fix grammar & spelling** and **Translate…** (English, German, French, Spanish, Chinese, Japanese). They work on everything below the title, which stays as it is, and end in the same review as Ask AI. They need the rendered view; in raw markdown the app says so.
 
 ## Generate AI title
 

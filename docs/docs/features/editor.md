@@ -106,7 +106,7 @@ Other tools show a callout as an ordinary quote starting with `[!info]`, and a h
 
 ## Formatting toolbar
 
-On desktop, a formatting bar below the note offers the insert menu (**+**), Link to note, Insert date, bold, italic, strikethrough, highlight, headings 1 to 3, lists, task list, quote, callout (a menu with all callout types), code block, table, image and Ask AI (when configured). It works at the caret, without selecting text first. Turn it off in **Settings › Editor › Formatting toolbar**.
+On desktop, a formatting bar below the note offers the insert menu (**+**), Ask AI (when configured), Link to note, Insert date, bold, italic, strikethrough, highlight, headings 1 to 3, lists, task list, quote, callout (a menu with all callout types), code block, table and image. It works at the caret, without selecting text first. Turn it off in **Settings › Editor › Formatting toolbar**.
 
 Selecting text also shows a floating toolbar with Crepe's formatting buttons plus highlight, headings 1 to 3, bullet and ordered lists, quote and code block.
 

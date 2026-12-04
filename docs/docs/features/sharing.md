@@ -15,7 +15,7 @@ The page shows the note as it is now, with its images, in a clean reading layout
 - **Code blocks** are syntax-highlighted when they name their language (```` ```go ````, ```` ```bash ````, ```` ```yaml ```` and some 250 others), in colors that fit the light and the dark theme; the language shows as a small label. Blocks without a language stay plain.
 - **Copy** (top right) copies the note as plain text, as Markdown (headings, lists and links kept; image links point at the share), or the page's link. Every code block has its own copy button.
 - The **sun/moon** button switches between light and dark; the choice is remembered in that browser, otherwise the page follows the system setting.
-- Headings get a `#` link on hover to point someone at a section; a thin bar at the top shows how far you've read. Printing leaves out the buttons.
+- The bar with **Copy** and the theme switch stays at the top while you scroll; once the title has scrolled away, it shows as a small second line under the bar (tap it to jump back to the top). Headings get a `#` link on hover to point someone at a section; a thin bar at the top shows how far you've read. Printing leaves out the buttons.
 - The page loads nothing from elsewhere and has no tracking. A strict content security policy allows only its own small built-in script; search engines are asked not to index it.
 
 Who can share: editors of the note's vault. A link works while the note exists and the share is on; deleting the note (it lands in the trash) or turning the share off takes the page down.

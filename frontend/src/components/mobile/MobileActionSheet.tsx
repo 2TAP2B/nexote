@@ -11,6 +11,8 @@ export type SheetAction = {
   onClick: () => void;
   danger?: boolean;
   checked?: boolean;
+  /** Leaves the sheet open (the action swaps its contents, e.g. a submenu). */
+  keepOpen?: boolean;
 };
 
 /**
@@ -44,7 +46,7 @@ export function MobileActionSheet({
                     type="button"
                     // Actions close at once: they may open a sheet or dialog of their own.
                     onClick={() => {
-                      closeNow();
+                      if (!action.keepOpen) closeNow();
                       action.onClick();
                     }}
                     className={

@@ -100,6 +100,10 @@ export function editorToolbarGroups({
     [
       { key: "insert", label: "Insert (/ commands)", icon: Plus, run: () => editorRef.current?.openSlash(), accent: true },
     ],
+    // Right after "+", so it's reachable without scrolling the phone bar.
+    ...(aiAvailable
+      ? [[{ key: "ai", label: "Ask AI", icon: Sparkles, run: () => editorRef.current?.askAI(), accent: true }]]
+      : []),
     [
       { key: "mention", label: "Link to note (@)", icon: AtSign, run: () => editorRef.current?.startMention() },
       { key: "date", label: "Insert date", icon: CalendarDays, run: () => editorRef.current?.insertDate() },
@@ -130,8 +134,5 @@ export function editorToolbarGroups({
       { key: "pdf", label: "PDF", icon: FileText, run: () => editorRef.current?.pickPdf() },
     ],
   ];
-  if (aiAvailable) {
-    groups.push([{ key: "ai", label: "Ask AI", icon: Sparkles, run: () => editorRef.current?.askAI(), accent: true }]);
-  }
   return groups;
 }

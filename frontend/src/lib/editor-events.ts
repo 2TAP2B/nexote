@@ -9,3 +9,9 @@ export const BLOCK_SELECT_EVENT = "nexote:block-select";
 
 /** Asks the open note's editor to select everything except the title heading. */
 export const SELECT_ALL_NOTE_EVENT = "nexote:select-all-note";
+
+/** Asks the open note's editor to run an AI instruction on everything but
+ *  the title (detail: `{ instruction, label }`); the result goes through the
+ *  usual accept/reject review. */
+export const RUN_AI_ON_NOTE_EVENT = "nexote:run-ai-on-note";
+export type RunAIOnNoteDetail = { instruction: string; label?: string };

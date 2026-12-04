@@ -63,7 +63,13 @@ import {
 
 import { api } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
-import { BLOCK_SELECT_EVENT, OPEN_WIKILINK_EVENT, SELECT_ALL_NOTE_EVENT } from "@/lib/editor-events";
+import {
+  BLOCK_SELECT_EVENT,
+  OPEN_WIKILINK_EVENT,
+  RUN_AI_ON_NOTE_EVENT,
+  SELECT_ALL_NOTE_EVENT,
+  type RunAIOnNoteDetail,
+} from "@/lib/editor-events";
 import { useAndroidBack } from "@/lib/android-back";
 import { cacheImage } from "@/lib/image-cache";
 import { formatTitle, useNotes } from "@/lib/notes-context";
@@ -968,11 +974,38 @@ const MilkdownEditor = forwardRef<MilkdownEditorHandle, MilkdownEditorProps>(
         );
         view.focus();
       });
-    // The note's ⋮ menus (mobile overflow sheet, desktop header menu).
+    // Runs Crepe's AI command on the selection; the review overlay follows.
+    const runAINow = (instruction: string, label?: string) => {
+      const editor = crepeRef.current?.editor;
+      if (!editor) return;
+      editor.action((ctx) => {
+        const commands = ctx.get(commandsCtx);
+        // Call the AI command by its registered NAME rather than the
+        // runAICmd key: our imported copy of runAICmd can be a separate
+        // bundle instance from the one Crepe registered internally, so its
+        // `.key` (a Symbol) wouldn't match the editor's command registry.
+        // Resolving by name ("RunAI") works regardless of module identity.
+        commands.call("RunAI", { instruction, label });
+      });
+    };
+    // The note's ⋮ menus (mobile overflow sheet, desktop header menu):
+    // "Select all", and AI actions on the whole note (the body is selected
+    // first, so the title stays and the review shows the whole text).
     useEffect(() => {
       const onSelectAll = () => selectAllBody();
+      const onRunAI = (e: Event) => {
+        const detail = (e as CustomEvent<RunAIOnNoteDetail>).detail;
+        if (!detail?.instruction || readOnlyRef.current) return;
+        e.preventDefault(); // tells the menu an editor took it
+        selectAllBody();
+        runAINow(detail.instruction, detail.label);
+      };
       window.addEventListener(SELECT_ALL_NOTE_EVENT, onSelectAll);
-      return () => window.removeEventListener(SELECT_ALL_NOTE_EVENT, onSelectAll);
+      window.addEventListener(RUN_AI_ON_NOTE_EVENT, onRunAI);
+      return () => {
+        window.removeEventListener(SELECT_ALL_NOTE_EVENT, onSelectAll);
+        window.removeEventListener(RUN_AI_ON_NOTE_EVENT, onRunAI);
+      };
     });
 
     // "@" / "[[" note picker. The plugin reports the live trigger; Escape
@@ -2070,19 +2103,7 @@ const MilkdownEditor = forwardRef<MilkdownEditorHandle, MilkdownEditorProps>(
           // instruction.
           onAskAIRef.current?.();
         },
-        runAI: (instruction: string, label?: string) => {
-          const editor = crepeRef.current?.editor;
-          if (!editor) return;
-          editor.action((ctx) => {
-            const commands = ctx.get(commandsCtx);
-            // Call the AI command by its registered NAME rather than the
-            // runAICmd key: our imported copy of runAICmd can be a separate
-            // bundle instance from the one Crepe registered internally, so its
-            // `.key` (a Symbol) wouldn't match the editor's command registry.
-            // Resolving by name ("RunAI") works regardless of module identity.
-            commands.call("RunAI", { instruction, label });
-          });
-        },
+        runAI: runAINow,
       }),
       [],
     );

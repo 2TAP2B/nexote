@@ -67,8 +67,11 @@ Menus open as bottom sheets in the style of Obsidian's mobile app: a grab handle
 The note menu (the three-dot button in the top bar) contains:
 
 - Add or remove bookmark, add or remove shortcut.
+- For editors, when [AI](./ai) is set up: **Improve writing**, **Fix grammar & spelling** and **Translate…** for the whole note (see [AI on the whole note](./ai#ai-on-the-whole-note-phone-and-tablet)), and Generate AI title.
 - Select all, Open in new tab, Table of contents, Note history.
-- For editors: Rename, Move to..., Make a copy, Generate AI title (when [AI](./ai) is set up) and Delete.
+- For editors: Rename, Move to..., Make a copy, Share publicly… and Delete.
+
+In the Android app, **pulling a note down** from its very top also opens the note menu, like in Obsidian: a round ⋯ follows your finger and turns purple once letting go will open the menu. It works while reading (keyboard closed); in a phone browser the same drag stays the browser's pull-to-refresh.
 
 Renaming a note, folder or vault and naming a new folder open a sheet with the name ready to edit, and deleting a note asks in a sheet first; they work the same from the note menu, the note tree and the bottom bar.
 
@@ -77,11 +80,11 @@ Renaming a note, folder or vault and naming a new folder open a sheet with the n
 While the keyboard is open, or after you tap into the text, a horizontally scrollable toolbar sits just above the keyboard (or above the pill when the keyboard is closed). It contains, in order:
 
 1. **+**: the insert sheet (slash commands).
-2. Link to note (`@`), Insert date, Select blocks.
-3. Bold, Italic, Strikethrough, Highlight.
-4. Heading 1, 2, 3.
-5. Bullet list, ordered list, task list, quote, callout (a menu with all callout types), code block, table, image.
-6. Ask AI, when an AI base URL is set.
+2. Ask AI, when an AI base URL is set.
+3. Link to note (`@`), Insert date, Select blocks.
+4. Bold, Italic, Strikethrough, Highlight.
+5. Heading 1, 2, 3.
+6. Bullet list, ordered list, task list, quote, callout (a menu with all callout types), code block, table, image.
 
 Viewers, who can only read, do not get the toolbar. The editor features themselves are described on the [Editor](./editor) page.
 

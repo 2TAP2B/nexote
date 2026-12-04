@@ -14,6 +14,7 @@ import { useItemActions } from "@/components/collections/useItemActions";
 import RawMarkdownTextarea from "@/components/RawMarkdownTextarea";
 import { SyncDot } from "@/components/SyncDot";
 import { useNotes, DASHBOARD_ID } from "@/lib/notes-context";
+import { isAndroidApp } from "@/lib/app-info";
 import { shownNoteTitle } from "@/lib/note-utils";
 import { useCanEdit } from "@/components/useCanEdit";
 import { editorFontStack } from "@/lib/editor-fonts";
@@ -21,6 +22,7 @@ import type { Note } from "@/lib/api";
 import MobileDashboard from "./MobileDashboard";
 import MobileEditorToolbar from "./MobileEditorToolbar";
 import { useScrollHideChrome } from "./useScrollHideChrome";
+import { PULL_THRESHOLD, usePullDown } from "./usePullDown";
 import { useVirtualKeyboardInset, useVisualViewport } from "./useVirtualKeyboardInset";
 import { JumpButton, useScrolledAway } from "../threads/JumpButton";
 
@@ -97,6 +99,16 @@ export default function MobileNoteView({
   const rawTextareaRef = useRef<HTMLTextAreaElement>(null);
   const editorScrollRef = useRef<HTMLDivElement>(null);
   const { away: scrolledDown } = useScrolledAway(editorScrollRef, "top", 600);
+  // Android app: pulling the note down from its top opens the ⋮ menu, like
+  // Obsidian. Not while typing (keyboard open), and not in the mobile web
+  // shell, where the same drag is the browser's pull-to-refresh.
+  const pull = usePullDown(
+    editorScrollRef,
+    onOverflow,
+    // Also re-attaches once a note replaces the dashboard (the scroll box
+    // only exists then).
+    isAndroidApp && !vv.isKeyboardOpen && !isDashboard && Boolean(activeNote),
+  );
   // Guards against the autosave response clobbering in-flight typing — same
   // pattern as the desktop EditorPane. When our own save completes and
   // activeNote changes, we DON'T remount the editor or overwrite local body
@@ -338,6 +350,25 @@ export default function MobileNoteView({
         onOpenHistory={onOpenHistory}
         noteId={activeNote.id}
       />
+
+      {/* Pull-down indicator: follows the finger, fills in once a release
+          would open the menu. */}
+      {pull > 0 && (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute left-1/2 z-50 flex h-9 w-9 items-center justify-center rounded-full shadow-md"
+          style={{
+            top: "calc(env(safe-area-inset-top, 0px) + 8px)",
+            transform: `translate(-50%, ${pull}px) scale(${0.6 + 0.4 * Math.min(1, pull / PULL_THRESHOLD)})`,
+            opacity: Math.min(1, pull / (PULL_THRESHOLD * 0.6)),
+            background: pull >= PULL_THRESHOLD ? "var(--mob-accent, #7c6ff0)" : "var(--mob-surface, var(--mob-bg))",
+            color: pull >= PULL_THRESHOLD ? "#fff" : "var(--mob-text)",
+            border: "1px solid color-mix(in srgb, var(--mob-text) 15%, transparent)",
+          }}
+        >
+          <Ellipsis size={18} />
+        </div>
+      )}
 
       {/* Editor — fullscreen, fills the entire area behind the top bar. The
        * H2 note name is the first line inside the editor (editable). While the

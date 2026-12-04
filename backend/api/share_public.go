@@ -349,7 +349,7 @@ var publicPageTemplate = template.Must(template.New("share").Parse(`<!doctype ht
     color-scheme: dark;
   }
   * { box-sizing: border-box; }
-  html { scroll-padding-top: 4.5rem; }
+  html { scroll-padding-top: 6.5rem; }
   body {
     margin: 0; background: var(--bg); color: var(--fg);
     font: 17px/1.7 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -361,6 +361,17 @@ var publicPageTemplate = template.Must(template.New("share").Parse(`<!doctype ht
     background: var(--bar); border-bottom: 1px solid var(--border);
   }
   .bar-inner { max-width: 48rem; margin: 0 auto; padding: .55rem 1.25rem; display: flex; align-items: center; gap: .75rem; }
+  /* The note title as a second bar line once the big title has scrolled
+     under the bar (grid 0fr → 1fr animates the height). */
+  .bar-title { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .22s ease; }
+  .bar-title > div { min-height: 0; overflow: hidden; }
+  .bar-title a {
+    display: block; max-width: 48rem; margin: 0 auto; padding: 0 1.25rem .55rem; color: var(--fg); text-decoration: none;
+    font-weight: 650; font-size: .95rem; letter-spacing: -.01em; line-height: 1.35;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; transform: translateY(-.3rem); transition: opacity .2s, transform .2s;
+  }
+  .show-title .bar-title { grid-template-rows: 1fr; }
+  .show-title .bar-title a { opacity: 1; transform: none; }
   .brand { display: flex; align-items: center; gap: .5rem; font-weight: 600; font-size: .9rem; color: var(--fg); min-width: 0; }
   .brand svg { flex: none; }
   .brand span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -498,6 +509,7 @@ var publicPageTemplate = template.Must(template.New("share").Parse(`<!doctype ht
       </button>
     </div>
   </div>
+  <div class="bar-title" aria-hidden="true"><div><a href="#" id="bar-title" tabindex="-1" title="Back to the top">{{.Title}}</a></div></div>
 </header>
 <main>
   <span class="kicker">Shared note</span>
@@ -603,13 +615,22 @@ var publicPageTemplate = template.Must(template.New("share").Parse(`<!doctype ht
     a.className = "anchor"; a.href = "#" + h.id; a.textContent = "#"; a.setAttribute("aria-label", "Link to this section");
     h.insertBefore(a, h.firstChild);
   });
-  // Reading progress.
+  // Reading progress, and the title in the bar once the big one is gone.
   var bar = document.querySelector(".progress");
+  var header = document.querySelector("header.bar");
+  var barInner = header.querySelector(".bar-inner");
+  var bigTitle = document.querySelector("h1.title");
   function progress() {
     var max = document.documentElement.scrollHeight - innerHeight;
     bar.style.transform = "scaleX(" + (max > 0 ? Math.min(1, scrollY / max) : 0) + ")";
+    var gone = bigTitle.getBoundingClientRect().bottom < barInner.getBoundingClientRect().bottom;
+    header.classList.toggle("show-title", gone);
   }
   addEventListener("scroll", progress, { passive: true }); addEventListener("resize", progress); progress();
+  document.getElementById("bar-title").addEventListener("click", function (e) {
+    e.preventDefault();
+    scrollTo({ top: 0, behavior: "smooth" });
+  });
 })();
 </script>
 </body>

@@ -31,7 +31,8 @@ type Submenu = {
   items: { id: string; label: string; prompt: string }[];
 };
 
-const PRESETS: PresetItem[] = [
+/** The AI actions, shared with the note ⋮ menu's whole-note shortcuts. */
+export const AI_PRESETS: PresetItem[] = [
   {
     id: "improve",
     label: "Improve writing",
@@ -58,7 +59,7 @@ const PRESETS: PresetItem[] = [
   },
 ];
 
-const SUBMENUS: Submenu[] = [
+export const AI_SUBMENUS: Submenu[] = [
   {
     id: "tone",
     label: "Change tone",
@@ -127,7 +128,7 @@ export default function AICommandPanel({ editorRef, onClose, mobile }: Props) {
     run(v);
   };
 
-  const activeSubmenu = SUBMENUS.find((s) => s.id === submenu);
+  const activeSubmenu = AI_SUBMENUS.find((s) => s.id === submenu);
 
   // Portaled to document.body: the panel is position:fixed, and its mount
   // point on mobile sits inside the pager's transformed track — a fixed
@@ -197,7 +198,7 @@ export default function AICommandPanel({ editorRef, onClose, mobile }: Props) {
             </div>
           ) : (
             <div className="flex flex-col gap-1">
-              {PRESETS.map((item) => {
+              {AI_PRESETS.map((item) => {
                 const Icon = item.icon;
                 return (
                   <button
@@ -220,7 +221,7 @@ export default function AICommandPanel({ editorRef, onClose, mobile }: Props) {
                   </button>
                 );
               })}
-              {SUBMENUS.map((sub) => {
+              {AI_SUBMENUS.map((sub) => {
                 const Icon = sub.id === "tone" ? Edit3 : Languages;
                 return (
                   <button
