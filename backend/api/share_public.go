@@ -37,6 +37,15 @@ func shareToken() string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
+// shareBase is where share links point: NEXOTE_SHARE_URL (e.g. a public
+// domain whose proxy serves only /pub/), else the app's own origin.
+func (h *Handler) shareBase() string {
+	if h.shareURL != "" {
+		return h.shareURL
+	}
+	return strings.TrimSuffix(h.origin.String(), "/")
+}
+
 // setShareNote turns a note's public share on (a fresh token each time, so
 // calling it again rotates the link) or off.
 func (h *Handler) setShareNote(w http.ResponseWriter, r *http.Request) {

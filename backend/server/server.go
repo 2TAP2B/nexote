@@ -21,6 +21,9 @@ type Options struct {
 	// Local runs the API single-user: every request acts as the local user
 	// (see api.Handler.StartLocalMode). The on-device engine uses it.
 	Local bool
+	// ShareURL is the base of public share links (NEXOTE_SHARE_URL); empty =
+	// the origin. See api.Config.ShareURL.
+	ShareURL string
 }
 
 // Open prepares the data directory home (registries, accounts, legacy data,
@@ -55,6 +58,7 @@ func Open(home string, origin *url.URL, opts Options) (*api.Handler, error) {
 		Spaces:   spaces,
 		Accounts: accts,
 		Origin:   origin,
+		ShareURL: opts.ShareURL,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("init api: %w", err)

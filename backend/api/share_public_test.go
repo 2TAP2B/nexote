@@ -104,3 +104,27 @@ func TestPublicShareServesTheNote(t *testing.T) {
 	}
 	e.expect(e.do("POST", "/api/vaults/"+vault+"/notes/"+id+"/share", bobToken, map[string]bool{"enabled": true}), http.StatusForbidden, "viewer enables share")
 }
+
+// Share links may live on another domain than the app (NEXOTE_SHARE_URL,
+// e.g. https://publicnotes.com behind a proxy that serves only /pub/): the
+// auth status tells the web app, the device hello tells the paired app.
+func TestShareBaseIsReported(t *testing.T) {
+	e := newTestEnv(t)
+	_, token := e.user("alice", accounts.RoleAdmin)
+	shareURL := func() string {
+		rec := e.do("GET", "/api/auth/status", token, nil)
+		e.expect(rec, http.StatusOK, "auth status")
+		var s struct {
+			ShareURL string `json:"shareUrl"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &s)
+		return s.ShareURL
+	}
+	if got := shareURL(); got != "http://localhost:3000" {
+		t.Errorf("default share base %q, want the origin", got)
+	}
+	e.h.shareURL = "https://publicnotes.com"
+	if got := shareURL(); got != "https://publicnotes.com" {
+		t.Errorf("configured share base %q", got)
+	}
+}

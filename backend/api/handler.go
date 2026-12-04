@@ -71,6 +71,10 @@ type Handler struct {
 	// sharesMu, self-healing on every hit.
 	sharesMu sync.Mutex
 	shares   map[string]shareHit
+
+	// shareURL is where public share links point (NEXOTE_SHARE_URL), e.g. a
+	// separate public domain whose proxy only serves /pub/; "" = origin.
+	shareURL string
 }
 
 // Config wires the API to its storage.
@@ -84,6 +88,9 @@ type Config struct {
 	// bound to its host, invite links point at it and changing requests
 	// must come from it.
 	Origin *url.URL
+	// ShareURL is the base of public share links (NEXOTE_SHARE_URL, no
+	// trailing slash); empty = Origin.
+	ShareURL string
 }
 
 // New creates the API handler. While no account exists it generates the
@@ -105,6 +112,7 @@ func New(cfg Config) (*Handler, error) {
 		personal:         map[string]*notes.Store{},
 		collectionsReady: map[string]bool{},
 		shares:           map[string]shareHit{},
+		shareURL:         cfg.ShareURL,
 	}
 	hasUsers, err := cfg.Accounts.HasUsers()
 	if err != nil {

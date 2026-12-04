@@ -86,6 +86,8 @@ type credentials struct {
 	// Revoked is set when the server rejected the token; the connection is
 	// kept so the page can say so until the user disconnects or pairs again.
 	Revoked bool `json:"revoked,omitempty"`
+	// ShareURL is the server's base for public share links (from hello).
+	ShareURL string `json:"shareUrl,omitempty"`
 }
 
 // Service is the engine's connection to a Nexote server.
@@ -231,6 +233,7 @@ func (s *Service) status(ctx context.Context) (*credentials, error) {
 		s.update(c.Token, func(next *credentials) {
 			next.User = hello.User
 			next.Device = hello.Device
+			next.ShareURL = hello.ShareURL
 		})
 	case errors.As(err, &rejected) && rejected.status == http.StatusUnauthorized:
 		s.update(c.Token, func(next *credentials) { next.Revoked = true })
@@ -291,6 +294,9 @@ type helloResponse struct {
 	User   User   `json:"user"`
 	Device Device `json:"device"`
 	Origin string `json:"origin"`
+	// ShareURL is where the server's public share links point (it may be
+	// another domain than the server itself); "" from older servers.
+	ShareURL string `json:"shareUrl"`
 }
 
 // pair redeems a pairing code, checks the new token and saves the
@@ -321,7 +327,7 @@ func (s *Service) pair(ctx context.Context, in pairInput) (*credentials, error) 
 		s.unpair(server, paired.Token)
 		return nil, fmt.Errorf("%s accepted the code but not the new device: %v", server.Host, err)
 	}
-	next := &credentials{Server: server.String(), Token: paired.Token, Device: hello.Device, User: hello.User}
+	next := &credentials{Server: server.String(), Token: paired.Token, Device: hello.Device, User: hello.User, ShareURL: hello.ShareURL}
 
 	s.mu.Lock()
 	previous := s.creds

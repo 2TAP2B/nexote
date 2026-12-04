@@ -13,18 +13,38 @@ services:
         NEXOTE_VERSION: ${NEXOTE_VERSION:-}
         NEXOTE_COMMIT: ${NEXOTE_COMMIT:-}
     container_name: nexote
-    # Public shares (a note's ⋯ menu › Share publicly) are read-only pages the
-    # backend serves under /pub/. With Traefik you can expose exactly those —
-    # not the app — by giving the container a second router on the backend
-    # port (8080), e.g. for a setup where Traefik is in front and Nexote is
-    # only reachable on the LAN (uncomment; replace host and resolver):
+    # Behind Traefik: the app on a private domain, public shares on a
+    # public one. Two routers on the same container:
+    #   - "nexote":     nexote.privatedomain.com → the whole app (port 3000).
+    #     Keep this domain private: DNS only in your LAN/VPN, or add the
+    #     ipallowlist middleware below.
+    #   - "nexote-pub": publicnotes.com, only /pub/… → the backend's share
+    #     pages (port 8080). Everything else on publicnotes.com has no route
+    #     (404): no login page, no API, no app.
+    # Set NEXOTE_PUBLIC_URL=https://nexote.privatedomain.com and
+    # NEXOTE_SHARE_URL=https://publicnotes.com in .env so share links point
+    # at the public domain. Uncomment and adjust entrypoint, resolver and
+    # the Traefik network to your setup:
     # labels:
     #   - "traefik.enable=true"
-    #   - "traefik.http.routers.nexote-pub.rule=Host(`notes.example.com`) && PathPrefix(`/pub/`)"
+    #   - "traefik.docker.network=traefik"
+    #   # Private: the app
+    #   - "traefik.http.routers.nexote.rule=Host(`nexote.privatedomain.com`)"
+    #   - "traefik.http.routers.nexote.entrypoints=websecure"
+    #   - "traefik.http.routers.nexote.tls.certresolver=letsencrypt"
+    #   - "traefik.http.routers.nexote.service=nexote"
+    #   - "traefik.http.services.nexote.loadbalancer.server.port=3000"
+    #   # Optional: only the LAN/VPN may open the app
+    #   # - "traefik.http.routers.nexote.middlewares=nexote-lan"
+    #   # - "traefik.http.middlewares.nexote-lan.ipallowlist.sourcerange=192.168.0.0/16,10.0.0.0/8,100.64.0.0/10"
+    #   # Public: share pages only
+    #   - "traefik.http.routers.nexote-pub.rule=Host(`publicnotes.com`) && PathPrefix(`/pub/`)"
     #   - "traefik.http.routers.nexote-pub.entrypoints=websecure"
     #   - "traefik.http.routers.nexote-pub.tls.certresolver=letsencrypt"
+    #   - "traefik.http.routers.nexote-pub.service=nexote-pub"
     #   - "traefik.http.services.nexote-pub.loadbalancer.server.port=8080"
-    #   - "traefik.http.services.nexote-pub.loadbalancer.passhostheader=true"
+    # networks:
+    #   - traefik
     ports:
       # Single public port — Next proxies /api/* to the backend inside the
       # container, so only 3000 needs to be mapped. Uncomment 8080 to hit the
@@ -46,7 +66,18 @@ services:
       # domain (not an IP). Set it in a .env file next to this one:
       #   NEXOTE_PUBLIC_URL=https://notes.example.com
       NEXOTE_PUBLIC_URL: ${NEXOTE_PUBLIC_URL:-http://localhost:3000}
+      # Where public share links point when shares are served on another
+      # domain (see the Traefik labels above), e.g. in .env:
+      #   NEXOTE_SHARE_URL=https://publicnotes.com
+      # Empty: share links use NEXOTE_PUBLIC_URL.
+      NEXOTE_SHARE_URL: ${NEXOTE_SHARE_URL:-}
     restart: unless-stopped
 
 volumes:
   nexote-data:
+
+# With the Traefik labels: the network Traefik watches (created by your
+# Traefik setup), uncomment together with `networks:` above.
+# networks:
+#   traefik:
+#     external: true

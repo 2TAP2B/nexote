@@ -99,6 +99,9 @@ func (h *Handler) authStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	if h.localUserID != "" {
 		status["local"] = true
+	} else {
+		// The base of public share links (the app may live on another domain).
+		status["shareUrl"] = h.shareBase()
 	}
 	writeJSON(w, http.StatusOK, status)
 }

@@ -11,6 +11,9 @@
 //   - NEXOTE_PUBLIC_URL: the address people open in the browser, e.g.
 //     https://notes.example.com (default http://localhost:3000). Passkeys
 //     are bound to its host name.
+//   - NEXOTE_SHARE_URL: where public share links point when shares are
+//     served on another domain, e.g. https://publicnotes.com (a proxy there
+//     exposes only /pub/). Default: NEXOTE_PUBLIC_URL.
 //
 // Maintenance: "nexote recover <username>" prints a single-use link that adds
 // a passkey to an account (for someone who lost all their devices).
@@ -24,6 +27,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"nexote/accounts"
 	"nexote/api"
@@ -42,13 +46,17 @@ func main() {
 		port = "8080"
 	}
 
-	h, err := server.Open(home, origin, server.Options{})
+	shareURL := publicShareURL()
+	h, err := server.Open(home, origin, server.Options{ShareURL: shareURL})
 	if err != nil {
 		log.Fatal(err)
 	}
 
 	addr := ":" + port
 	log.Printf("nexote backend listening on http://localhost%s (home: %s, public URL: %s)", addr, home, origin)
+	if shareURL != "" {
+		log.Printf("public share links point at %s/pub/…", shareURL)
+	}
 	if code := h.SetupCode(); code != "" {
 		log.Printf("No account exists yet. Open %s and create the admin account with the setup code: %s", origin, code)
 	}
@@ -87,6 +95,24 @@ func publicOrigin() *url.URL {
 		log.Printf("warning: NEXOTE_PUBLIC_URL %s is not https; browsers only allow passkeys over https (or on localhost)", origin)
 	}
 	return origin
+}
+
+// publicShareURL reads NEXOTE_SHARE_URL: the address public share links use
+// when shares are served on another domain than the app (a proxy that
+// exposes only /pub/ there). Empty = share links use NEXOTE_PUBLIC_URL.
+func publicShareURL() string {
+	raw := strings.TrimSpace(os.Getenv("NEXOTE_SHARE_URL"))
+	if raw == "" {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		log.Fatalf("NEXOTE_SHARE_URL %q must be an http(s) address like https://publicnotes.com", raw)
+	}
+	if u.Path != "" && u.Path != "/" || u.RawQuery != "" || u.Fragment != "" {
+		log.Fatalf("NEXOTE_SHARE_URL %q must be just scheme and host (share pages live under /pub/)", raw)
+	}
+	return u.Scheme + "://" + u.Host
 }
 
 // runCommand runs a maintenance subcommand and returns the exit code.

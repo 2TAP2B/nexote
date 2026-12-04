@@ -165,6 +165,9 @@ export type AuthStatus = {
   /** The Android app's on-device engine: one account, always signed in, no
    *  login, invites, passkeys or anything else that needs a server. */
   local: boolean;
+  /** Base of public share links (NEXOTE_SHARE_URL, else the origin); "" in
+   *  local mode and from older servers. */
+  shareUrl: string;
 };
 
 export const isAuthUser = (v: unknown): v is AuthUser =>
@@ -189,6 +192,7 @@ export function parseAuthStatus(data: unknown): AuthStatus | null {
     user: user ?? null,
     origin: "origin" in data && typeof data.origin === "string" ? data.origin : "",
     local: "local" in data && data.local === true,
+    shareUrl: "shareUrl" in data && typeof data.shareUrl === "string" ? data.shareUrl : "",
   };
 }
 
@@ -292,6 +296,8 @@ export type LocalSyncStatus =
       lastError?: string;
       lastConflicts: number;
       pending: number;
+      /** The server's base for public share links ("" from older servers). */
+      shareUrl: string;
     };
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
@@ -344,6 +350,7 @@ function parseLocalSync(data: unknown): LocalSyncStatus | null {
     lastError: isString(data.lastError) && data.lastError ? data.lastError : undefined,
     lastConflicts: count(data.lastConflicts),
     pending: count(data.pending),
+    shareUrl: isString(data.shareUrl) ? data.shareUrl : "",
   };
 }
 

@@ -6,8 +6,19 @@ import { useEffect, useRef, useState } from "react";
 import { ResponsiveDialog } from "@/components/ResponsiveDialog";
 import { useNotes } from "@/lib/notes-context";
 import { api, ApiError } from "@/lib/api";
+import { isAndroidApp } from "@/lib/app-info";
 import { copyText } from "@/lib/clipboard";
+import { useLocalSync } from "@/lib/local-sync";
 import { errorText } from "@/components/settings/ui";
+
+/** "https://notes.example.com/" → "https://notes.example.com" (null for junk). */
+function originOf(url: string): string | null {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * The public read-only link of the open note: on, with the link to copy and
@@ -26,7 +37,28 @@ export default function ShareDialog({ noteId, onClose }: { noteId: string; onClo
 
   useEffect(() => () => window.clearTimeout(copiedTimer.current), []);
 
-  const link = token ? `${window.location.origin}/pub/${token}` : "";
+  // Where share links point. The server says so (NEXOTE_SHARE_URL: shares
+  // may live on a public domain while the app stays private); the Android
+  // app learns it through the pairing. Fallback: the server's own address.
+  const sync = useLocalSync().status;
+  const [webBase, setWebBase] = useState<string | null>(null);
+  useEffect(() => {
+    if (isAndroidApp) return;
+    let live = true;
+    api.authStatus().then(
+      (s) => live && setWebBase(originOf(s.shareUrl) ?? window.location.origin),
+      () => live && setWebBase(window.location.origin),
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  const base = isAndroidApp
+    ? sync?.connected
+      ? (originOf(sync.shareUrl) ?? originOf(sync.server))
+      : null
+    : (webBase ?? window.location.origin);
+  const link = token && base ? `${base}/pub/${token}` : "";
 
   const set = async (enabled: boolean) => {
     const vaultId = noteVaultMap[noteId];
@@ -37,7 +69,7 @@ export default function ShareDialog({ noteId, onClose }: { noteId: string; onClo
       const { shareToken } = await api.setShare(vaultId, noteId, enabled);
       setToken(shareToken);
       void refreshNoteBody(noteId);
-      if (enabled && shareToken && (await copyText(`${window.location.origin}/pub/${shareToken}`))) {
+      if (enabled && shareToken && base && (await copyText(`${base}/pub/${shareToken}`))) {
         setCopied(true);
         window.clearTimeout(copiedTimer.current);
         copiedTimer.current = window.setTimeout(() => setCopied(false), 1500);
@@ -101,6 +133,11 @@ export default function ShareDialog({ noteId, onClose }: { noteId: string; onClo
                 Turn off
               </button>
             </div>
+            {isAndroidApp && (
+              <p className="text-[12px] leading-snug text-muted-foreground">
+                The link works once this note has synced to your server.
+              </p>
+            )}
           </>
         ) : (
           <>

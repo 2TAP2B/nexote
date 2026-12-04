@@ -14,30 +14,53 @@ The page shows the note as it is now, with its images. It has no JavaScript and 
 
 Who can share: editors of the note's vault. A link works while the note exists and the share is on; deleting the note (it lands in the trash) or turning the share off takes the page down.
 
-The link points at your Nexote server. In the Android app the entry appears when the phone is paired with a server — the link leads there, not to the phone.
+The link points at your server's public share address (see below), or at the address you open Nexote at. In the Android app the entry appears when the phone is paired with a server — the link leads there, not to the phone, and works once the note has synced.
 
-## Public shares behind a proxy
+## Shares on a public domain, the app on a private one
 
-Nexote is normally private (a LAN, or behind a login). The share pages live under `/pub/` and need no login, so a reverse proxy can expose exactly that path without exposing the app:
+Nexote is normally private (a LAN, a VPN, or behind a login). The share pages live under `/pub/` and need no login, so they can be served on their own public domain while the app stays private. The recommended setup uses two Traefik routers on the same container:
+
+| Domain | Router | Serves |
+| --- | --- | --- |
+| `nexote.privatedomain.com` | `nexote` | the whole app (port 3000) — keep it private |
+| `publicnotes.com` | `nexote-pub` | only `/pub/…`, the share pages (port 8080) |
+
+Anything else on `publicnotes.com` — the start page, the login, the API — has no route and answers 404.
+
+In `.env` next to `docker-compose.yml`:
+
+```bash
+NEXOTE_PUBLIC_URL=https://nexote.privatedomain.com
+NEXOTE_SHARE_URL=https://publicnotes.com
+```
+
+`NEXOTE_SHARE_URL` makes **Share publicly…** hand out `https://publicnotes.com/pub/…` links instead of links on the private domain. The Android app learns it through its pairing.
+
+The labels (in `docker-compose.yml`, commented out; adjust entrypoint, certificate resolver and network):
 
 ```yaml
-# docker-compose.yml (excerpt, Traefik labels on the nexote service)
 labels:
   - "traefik.enable=true"
-  - "traefik.http.routers.nexote-pub.rule=Host(`notes.example.com`) && PathPrefix(`/pub/`)"
+  - "traefik.docker.network=traefik"
+  # Private: the app
+  - "traefik.http.routers.nexote.rule=Host(`nexote.privatedomain.com`)"
+  - "traefik.http.routers.nexote.entrypoints=websecure"
+  - "traefik.http.routers.nexote.tls.certresolver=letsencrypt"
+  - "traefik.http.routers.nexote.service=nexote"
+  - "traefik.http.services.nexote.loadbalancer.server.port=3000"
+  # Public: share pages only
+  - "traefik.http.routers.nexote-pub.rule=Host(`publicnotes.com`) && PathPrefix(`/pub/`)"
   - "traefik.http.routers.nexote-pub.entrypoints=websecure"
   - "traefik.http.routers.nexote-pub.tls.certresolver=letsencrypt"
+  - "traefik.http.routers.nexote-pub.service=nexote-pub"
   - "traefik.http.services.nexote-pub.loadbalancer.server.port=8080"
 ```
 
-The labels are in `docker-compose.yml`, commented out. With them on, Traefik serves `https://notes.example.com/pub/…` from the backend's port 8080 while your other router (or firewall) keeps the rest of the app off the internet.
+To keep the private domain private, either resolve it only inside your LAN/VPN, or limit its router to your networks with Traefik's `ipallowlist` middleware (an example is in the compose file).
 
-Other proxies: route `PathPrefix(/pub/)` to the backend's port 8080. In the default compose that port is inside the container; publish it to localhost only if your proxy runs on the host:
+One domain for both works too: leave `NEXOTE_SHARE_URL` empty and give the public router the app's host with `PathPrefix(/pub/)`.
 
-```yaml
-ports:
-  - "127.0.0.1:8080:8080"
-```
+Other proxies: route `/pub/` on the public domain to the backend's port 8080. In the default compose that port is inside the container; publish it to localhost only if your proxy runs on the host (`"127.0.0.1:8080:8080"`).
 
 Nothing under `/pub/` lists notes; a token is a random 22-character string per note, and only the images a note's body references are served with it.
 

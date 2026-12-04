@@ -79,6 +79,9 @@ type connectedStatus struct {
 	User      statusUser `json:"user"`
 	Device    Device     `json:"device"`
 	Revoked   bool       `json:"revoked"`
+	// ShareURL is where the server's public share links point; the page
+	// builds the app's share links from it (empty: older server → Server).
+	ShareURL string `json:"shareUrl,omitempty"`
 	syncStatus
 }
 
@@ -94,6 +97,7 @@ func (s *Service) statusBody(c *credentials) any {
 		User:       statusUser{ID: c.User.ID, Username: c.User.Username, DisplayName: c.User.DisplayName, Role: c.User.Role},
 		Device:     c.Device,
 		Revoked:    c.Revoked,
+		ShareURL:   c.ShareURL,
 		syncStatus: s.syncStatus(),
 	}
 }

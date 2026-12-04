@@ -136,6 +136,8 @@ func (h *Handler) syncHello(w http.ResponseWriter, r *http.Request) {
 		"user":   toSyncUser(currentUser(r)),
 		"device": deviceRef{ID: dev.ID, Name: dev.Name},
 		"origin": h.origin.String(),
+		// Where the app's share links must point (see shareBase).
+		"shareUrl": h.shareBase(),
 	})
 }
 
