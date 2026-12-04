@@ -128,3 +128,42 @@ func TestShareBaseIsReported(t *testing.T) {
 		t.Errorf("configured share base %q", got)
 	}
 }
+
+// The share page shows the editor's own syntax like the editor does —
+// callouts as boxes, ==highlights==, wikilinks as text — keeps code literal
+// and never lets raw HTML from the note through.
+func TestSharedBodyRendersEditorSyntax(t *testing.T) {
+	got := string(renderSharedBody(strings.Join([]string{
+		"> [!warning] Mind the gap",
+		"> Step carefully.",
+		"",
+		"> [!tip]",
+		"> Untitled tip.",
+		"",
+		"A ==marked== word and [[Packing list|the list]] and [[Other note]].",
+		"",
+		"`==not marked==` and",
+		"",
+		"```",
+		"[[not a link]] ==raw==",
+		"```",
+		"",
+		"<script>alert(1)</script>",
+	}, "\n")))
+	for _, want := range []string{
+		`<blockquote class="callout callout-warning"><p class="callout-title">Mind the gap</p>`,
+		`<blockquote class="callout callout-tip"><p class="callout-title">Tip</p>`,
+		"<mark>marked</mark>",
+		`<span class="wikilink">the list</span>`,
+		`<span class="wikilink">Other note</span>`,
+		"<code>==not marked==</code>",
+		"[[not a link]] ==raw==",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "<script>") || strings.Contains(got, "[!warning]") {
+		t.Errorf("raw HTML or callout marker leaked:\n%s", got)
+	}
+}

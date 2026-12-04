@@ -144,10 +144,6 @@ func sharedImagePaths(body string) map[string]bool {
 // sharedImageURL rewrites the note's private image URLs to public ones.
 var sharedImageURL = regexp.MustCompile(`/api/vaults/[A-Za-z0-9_-]+/images/`)
 
-// calloutMarker strips the editor's callout markers (`> [!info] Title`) so a
-// callout quote reads as a quote with its title, not as "[!info] Title".
-var calloutMarker = regexp.MustCompile(`(?m)^> \[![a-z]+\][+-]?[ ]?`)
-
 func (h *Handler) publicSharePage(w http.ResponseWriter, r *http.Request) {
 	token := r.PathValue("token")
 	_, doc, ok := h.publicShare(token)
@@ -155,13 +151,22 @@ func (h *Handler) publicSharePage(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	body := sharedMarkdown(token, doc.Meta.Title, doc.Body)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	// The page is the note and its own inline script/styles; nothing else
+	// loads, nothing can be framed, no form goes anywhere.
+	w.Header().Set("Content-Security-Policy",
+		"default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; "+
+			"script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 	if err := publicPageTemplate.Execute(w, publicPageData{
-		Title:   doc.Meta.Title,
-		Updated: doc.Meta.UpdatedAt.Format("January 2, 2006"),
-		Body:    renderSharedBody(token, doc.Meta.Title, doc.Body),
+		Title:    doc.Meta.Title,
+		Updated:  doc.Meta.UpdatedAt.Format("January 2, 2006"),
+		Minutes:  readingMinutes(body),
+		Body:     renderSharedBody(body),
+		Markdown: body,
 	}); err != nil {
 		return
 	}
@@ -195,15 +200,26 @@ func (h *Handler) publicShareImage(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(data)
 }
 
-// renderSharedBody renders the note's markdown. Raw HTML in the note is
-// escaped (goldmark's default); wikilinks stay text.
-func renderSharedBody(token, title, body string) template.HTML {
-	// The page shows the title itself; a first heading that repeats it is noise.
+// sharedMarkdown is the note's body as the page shows and copies it: the
+// title heading dropped (the page shows the title itself) and the private
+// image URLs rewritten to the public route.
+func sharedMarkdown(token, title, body string) string {
 	if line, rest, found := strings.Cut(body, "\n"); found && strings.TrimSpace(line) == "# "+title {
 		body = strings.TrimLeft(rest, "\n")
 	}
-	body = sharedImageURL.ReplaceAllString(body, "/pub/"+token+"/images/")
-	body = calloutMarker.ReplaceAllString(body, "> ")
+	return sharedImageURL.ReplaceAllString(body, "/pub/"+token+"/images/")
+}
+
+// readingMinutes estimates the reading time (200 words a minute, at least 1).
+func readingMinutes(body string) int {
+	return max(1, (len(strings.Fields(body))+199)/200)
+}
+
+// renderSharedBody renders the note's markdown. Raw HTML in the note is
+// escaped (goldmark's default); the editor's own syntax is shown like the
+// editor shows it: callouts as colored boxes, ==highlights==, wikilinks as
+// their text.
+func renderSharedBody(body string) template.HTML {
 	var out strings.Builder
 	md := goldmark.New(
 		goldmark.WithExtensions(extension.Table, extension.Strikethrough, extension.Linkify, extension.TaskList),
@@ -213,72 +229,378 @@ func renderSharedBody(token, title, body string) template.HTML {
 	if err := md.Convert([]byte(body), &out); err != nil {
 		return template.HTML("<p>" + stdhtml.EscapeString(body) + "</p>")
 	}
-	return template.HTML(out.String())
+	html := calloutBlock.ReplaceAllStringFunc(out.String(), func(m string) string {
+		parts := calloutBlock.FindStringSubmatch(m)
+		kind, title := parts[1], strings.TrimSpace(parts[2])
+		if title == "" {
+			title = strings.ToUpper(kind[:1]) + kind[1:]
+		}
+		// kind is [a-z]+ and title is goldmark's escaped text: both safe here.
+		return `<blockquote class="callout callout-` + kind + `"><p class="callout-title">` + title + "</p>\n<p>"
+	})
+	// A callout made only of its title leaves an empty paragraph behind.
+	html = strings.ReplaceAll(html, "<p>\n</p>", "")
+	html = strings.ReplaceAll(html, "<p></p>", "")
+	html = outsideCode(html, func(s string) string {
+		s = highlightMark.ReplaceAllString(s, "<mark>$1</mark>")
+		return wikiLink.ReplaceAllStringFunc(s, func(m string) string {
+			parts := wikiLink.FindStringSubmatch(m)
+			label := parts[1]
+			if parts[2] != "" {
+				label = parts[2]
+			}
+			return `<span class="wikilink">` + label + "</span>"
+		})
+	})
+	return template.HTML(html)
+}
+
+// calloutBlock matches the start of a rendered callout: a quote whose first
+// paragraph begins with the editor's marker (`> [!info] Title`).
+var calloutBlock = regexp.MustCompile(`<blockquote>\n<p>\[!([a-z]+)\][+-]?[ ]?([^<\n]*)(?:<br>\n|\n)?`)
+
+// highlightMark is the editor's ==highlight== (already escaped text).
+var highlightMark = regexp.MustCompile(`==([^=<>\n]+)==`)
+
+// wikiLink is [[Title]] or [[Title|label]]; other notes aren't public, so it
+// shows as text.
+var wikiLink = regexp.MustCompile(`\[\[([^\]|<>\n]+)(?:\|([^\]<>\n]+))?\]\]`)
+
+// outsideCode applies fn to the HTML outside <pre>…</pre> and <code>…</code>,
+// so code keeps its literal == and [[ ]].
+func outsideCode(html string, fn func(string) string) string {
+	var out strings.Builder
+	for html != "" {
+		start := strings.Index(html, "<pre")
+		if i := strings.Index(html, "<code"); i >= 0 && (start < 0 || i < start) {
+			start = i
+		}
+		if start < 0 {
+			out.WriteString(fn(html))
+			break
+		}
+		closing := "</code>"
+		if strings.HasPrefix(html[start:], "<pre") {
+			closing = "</pre>"
+		}
+		end := strings.Index(html[start:], closing)
+		if end < 0 {
+			out.WriteString(fn(html[:start]))
+			out.WriteString(html[start:])
+			break
+		}
+		end += start + len(closing)
+		out.WriteString(fn(html[:start]))
+		out.WriteString(html[start:end])
+		html = html[end:]
+	}
+	return out.String()
 }
 
 type publicPageData struct {
-	Title   string
-	Updated string
-	Body    template.HTML
+	Title    string
+	Updated  string
+	Minutes  int
+	Body     template.HTML
+	Markdown string
 }
 
-// The page is self-contained (inline styles, no JavaScript, no external
-// assets): the public proxy has nothing else to serve.
+// The page is self-contained (inline styles and one small inline script, no
+// external assets): the public proxy has nothing else to serve. Without
+// JavaScript it still reads fine; the script adds the copy buttons, the
+// theme toggle, heading anchors and the reading progress.
 var publicPageTemplate = template.Must(template.New("share").Parse(`<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
 <title>{{.Title}} · Nexote</title>
+<script>
+  // Before the first paint: the saved theme, else the system's.
+  try { var t = localStorage.getItem("nexote-share-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
 <style>
-  :root { color-scheme: light dark; }
-  body {
-    margin: 0 auto; max-width: 46rem; padding: 2.5rem 1.25rem 4rem;
-    font: 16px/1.65 -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-    color: #1e1e21; background: #ffffff;
+  :root {
+    --bg: #ffffff; --fg: #1e1e21; --muted: #6b6b76; --faint: #9a9aa5;
+    --border: #e7e7ec; --surface: #f6f6f8; --code: #f3f3f6;
+    --accent: #7c6ff0; --accent-strong: #6c5ce7; --accent-soft: rgba(124,111,240,.12);
+    --bar: rgba(255,255,255,.82); --mark: #fff1a8; --shadow: 0 1px 2px rgba(0,0,0,.04), 0 8px 24px rgba(0,0,0,.06);
+    color-scheme: light;
   }
   @media (prefers-color-scheme: dark) {
-    body { color: #e0e0e0; background: #1a1d29; }
-    code, pre { background: #252836 !important; }
-    th, td { border-color: #33364a !important; }
-    blockquote { color: #9a9ab0 !important; }
-    a { color: #9d92ff !important; }
+    :root:not([data-theme="light"]) {
+      --bg: #16181f; --fg: #e4e4ea; --muted: #a0a0b0; --faint: #6f7080;
+      --border: #2a2d3a; --surface: #1e2029; --code: #222532;
+      --accent: #9d92ff; --accent-strong: #b3aaff; --accent-soft: rgba(157,146,255,.14);
+      --bar: rgba(22,24,31,.82); --mark: rgba(250,204,21,.28); --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35);
+      color-scheme: dark;
+    }
   }
-  h1, h2, h3 { line-height: 1.3; margin: 1.6em 0 0.5em; }
-  h1 { font-size: 1.7em; margin-top: 0; }
-  a { color: #6c5ce7; }
-  code, pre {
-    font: 0.875em ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-    background: #f5f5f5; border-radius: 6px;
+  :root[data-theme="dark"] {
+    --bg: #16181f; --fg: #e4e4ea; --muted: #a0a0b0; --faint: #6f7080;
+    --border: #2a2d3a; --surface: #1e2029; --code: #222532;
+    --accent: #9d92ff; --accent-strong: #b3aaff; --accent-soft: rgba(157,146,255,.14);
+    --bar: rgba(22,24,31,.82); --mark: rgba(250,204,21,.28); --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35);
+    color-scheme: dark;
   }
-  code { padding: 0.15em 0.4em; }
-  pre { padding: 0.9em 1em; overflow-x: auto; }
-  pre code { padding: 0; background: none; }
-  blockquote {
-    margin: 1em 0; padding: 0.1em 1em;
-    border-left: 3px solid #7c6ff0; color: #6a6a6a;
+  * { box-sizing: border-box; }
+  html { scroll-padding-top: 4.5rem; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 17px/1.7 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased; transition: background .2s, color .2s;
   }
-  img, video { max-width: 100%; height: auto; border-radius: 8px; }
-  table { border-collapse: collapse; margin: 1em 0; }
-  th, td { border: 1px solid #e0e0e0; padding: 0.4em 0.8em; text-align: left; }
-  th { background: #f5f5f5; }
-  hr { border: none; border-top: 1px solid #e0e0e0; margin: 2em 0; }
-  li.task-list-item { list-style: none; margin-left: -1.2em; }
-  footer {
-    margin-top: 3rem; padding-top: 1rem; border-top: 1px solid #e0e0e0;
-    font-size: 0.8rem; color: #9a9a9a; display: flex; justify-content: space-between; gap: 1rem;
+  .progress { position: fixed; inset: 0 0 auto 0; height: 2px; z-index: 20; background: var(--accent); transform-origin: 0 50%; transform: scaleX(0); }
+  header.bar {
+    position: sticky; top: 0; z-index: 10; backdrop-filter: saturate(1.4) blur(12px); -webkit-backdrop-filter: saturate(1.4) blur(12px);
+    background: var(--bar); border-bottom: 1px solid var(--border);
+  }
+  .bar-inner { max-width: 48rem; margin: 0 auto; padding: .55rem 1.25rem; display: flex; align-items: center; gap: .75rem; }
+  .brand { display: flex; align-items: center; gap: .5rem; font-weight: 600; font-size: .9rem; color: var(--fg); min-width: 0; }
+  .brand svg { flex: none; }
+  .brand span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .brand .sub { color: var(--faint); font-weight: 500; }
+  .actions { margin-left: auto; display: flex; gap: .25rem; }
+  .btn {
+    display: inline-flex; align-items: center; gap: .4rem; height: 2.1rem; padding: 0 .7rem; border-radius: .6rem;
+    border: 1px solid transparent; background: transparent; color: var(--muted); font: 500 .82rem/1 inherit; cursor: pointer;
+    transition: background .15s, color .15s, border-color .15s;
+  }
+  .btn:hover { background: var(--surface); color: var(--fg); }
+  .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .btn.primary { border-color: var(--border); color: var(--fg); }
+  .btn.icon { width: 2.1rem; padding: 0; justify-content: center; }
+  .btn svg { width: 16px; height: 16px; flex: none; }
+  .btn .label { white-space: nowrap; }
+  @media (max-width: 560px) { .btn .label { display: none; } .btn.primary { width: 2.1rem; padding: 0; justify-content: center; } .brand .sub { display: none; } }
+  .menu { position: relative; }
+  .menu-list {
+    position: absolute; right: 0; top: calc(100% + .35rem); min-width: 12.5rem; padding: .3rem; display: none;
+    background: var(--bg); border: 1px solid var(--border); border-radius: .75rem; box-shadow: var(--shadow);
+  }
+  .menu.open .menu-list { display: block; }
+  .menu-list button {
+    display: flex; width: 100%; align-items: center; gap: .6rem; padding: .55rem .65rem; border: 0; border-radius: .5rem;
+    background: none; color: var(--fg); font: 500 .85rem/1.2 inherit; cursor: pointer; text-align: left;
+  }
+  .menu-list button:hover { background: var(--surface); }
+  .menu-list button svg { width: 16px; height: 16px; color: var(--muted); }
+  .menu-list small { display: block; color: var(--faint); font-weight: 400; font-size: .75rem; margin-top: .1rem; }
+  .toast {
+    position: fixed; left: 50%; bottom: 1.5rem; transform: translate(-50%, 1rem); opacity: 0; pointer-events: none; z-index: 30;
+    background: var(--fg); color: var(--bg); font-size: .85rem; font-weight: 500; padding: .55rem .9rem; border-radius: 999px;
+    transition: opacity .2s, transform .2s;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  main { max-width: 48rem; margin: 0 auto; padding: 3rem 1.25rem 5rem; }
+  .kicker { display: inline-flex; align-items: center; gap: .4rem; font-size: .75rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); background: var(--accent-soft); padding: .25rem .6rem; border-radius: 999px; }
+  h1.title { font-size: clamp(1.9rem, 4.5vw, 2.6rem); line-height: 1.15; letter-spacing: -.02em; margin: .9rem 0 .6rem; }
+  .meta { color: var(--muted); font-size: .9rem; display: flex; flex-wrap: wrap; gap: .4rem .9rem; padding-bottom: 1.6rem; margin-bottom: 2rem; border-bottom: 1px solid var(--border); }
+  .meta span { display: inline-flex; align-items: center; gap: .35rem; }
+  .meta svg { width: 15px; height: 15px; }
+  article > :first-child { margin-top: 0; }
+  article h1, article h2, article h3, article h4 { line-height: 1.3; letter-spacing: -.01em; margin: 2em 0 .6em; position: relative; }
+  article h1 { font-size: 1.7em; } article h2 { font-size: 1.4em; } article h3 { font-size: 1.15em; }
+  .anchor { position: absolute; left: -1.1em; padding-right: .3em; color: var(--faint); text-decoration: none; opacity: 0; transition: opacity .15s; font-weight: 400; }
+  article h1:hover .anchor, article h2:hover .anchor, article h3:hover .anchor, article h4:hover .anchor, .anchor:focus { opacity: 1; }
+  p, ul, ol, blockquote, pre, table, figure { margin: 0 0 1.1em; }
+  a { color: var(--accent-strong); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+  a:hover { text-decoration-thickness: 2px; }
+  strong { font-weight: 650; }
+  mark { background: var(--mark); color: inherit; padding: .05em .2em; border-radius: .25em; }
+  .wikilink { color: var(--accent-strong); border-bottom: 1px dashed currentColor; }
+  ul, ol { padding-left: 1.4em; }
+  li { margin: .25em 0; }
+  li > p { margin: 0; }
+  li:has(> input[type="checkbox"]) { list-style: none; margin-left: -1.4em; }
+  li > input[type="checkbox"] { margin: 0 .55em 0 0; accent-color: var(--accent); transform: translateY(.1em); opacity: 1; }
+  code, pre { font-family: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace; }
+  code { font-size: .86em; background: var(--code); padding: .15em .4em; border-radius: .35em; }
+  pre { position: relative; background: var(--code); border: 1px solid var(--border); border-radius: .75rem; padding: 1rem 1.1rem; overflow-x: auto; font-size: .86em; line-height: 1.55; }
+  pre code { background: none; padding: 0; font-size: inherit; }
+  .code-copy { position: absolute; top: .45rem; right: .45rem; height: 1.8rem; padding: 0 .55rem; font-size: .75rem; opacity: 0; background: var(--bg); border-color: var(--border); }
+  pre:hover .code-copy, .code-copy:focus { opacity: 1; }
+  @media (hover: none) { .code-copy { opacity: 1; } }
+  blockquote { margin-left: 0; padding: .6rem 1.1rem; border-left: 3px solid var(--border); color: var(--muted); }
+  blockquote > :last-child { margin-bottom: 0; }
+  .callout { --c: 124,111,240; border-left: 3px solid rgb(var(--c)); background: rgba(var(--c), .09); border-radius: 0 .75rem .75rem 0; color: var(--fg); padding: .8rem 1.1rem; }
+  .callout-title { font-weight: 650; color: rgb(var(--c)); margin-bottom: .35em; display: flex; align-items: center; gap: .45em; }
+  .callout-title::before { content: ""; width: .55em; height: .55em; border-radius: 50%; background: currentColor; flex: none; }
+  .callout-note, .callout-info, .callout-todo { --c: 59,130,246; }
+  .callout-abstract, .callout-tip { --c: 20,184,166; }
+  .callout-success { --c: 34,197,94; }
+  .callout-question { --c: 234,179,8; }
+  .callout-warning { --c: 249,115,22; }
+  .callout-failure, .callout-danger, .callout-bug { --c: 239,68,68; }
+  .callout-example { --c: 168,85,247; }
+  .callout-quote { --c: 148,148,160; }
+  img, video { max-width: 100%; height: auto; border-radius: .75rem; display: block; margin: 1.2em auto; box-shadow: var(--shadow); }
+  .table-wrap { overflow-x: auto; margin: 0 0 1.1em; border: 1px solid var(--border); border-radius: .75rem; }
+  table { border-collapse: collapse; width: 100%; font-size: .93em; margin: 0; }
+  th, td { padding: .55em .9em; text-align: left; border-bottom: 1px solid var(--border); }
+  th { background: var(--surface); font-weight: 600; }
+  tr:last-child td { border-bottom: 0; }
+  hr { border: 0; height: 1px; background: var(--border); margin: 2.5em 0; }
+  footer.foot { max-width: 48rem; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; color: var(--faint); font-size: .82rem; display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem 1rem; border-top: 1px solid var(--border); }
+  footer.foot span { white-space: nowrap; }
+  footer.foot a { color: inherit; }
+  .copying .anchor, .copying .code-copy { display: none !important; }
+  @media print {
+    header.bar, .progress, .toast, .code-copy, .anchor { display: none !important; }
+    main { padding-top: 0; }
+    body { background: #fff; color: #000; }
   }
 </style>
 </head>
 <body>
-<article>
+<div class="progress" aria-hidden="true"></div>
+<header class="bar">
+  <div class="bar-inner">
+    <div class="brand">
+      <svg width="22" height="22" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="110" fill="#1a1d29"/><rect x="138" y="96" width="236" height="320" rx="26" fill="none" stroke="#7c6ff0" stroke-width="28"/><path d="M186 176h140" stroke="#7c6ff0" stroke-width="24" stroke-linecap="round"/><path d="M186 236h140M186 296h140M186 356h84" stroke="#5c5f6b" stroke-width="24" stroke-linecap="round"/></svg>
+      <span>Nexote</span><span class="sub">· Shared note</span>
+    </div>
+    <div class="actions">
+      <div class="menu" id="copy-menu">
+        <button class="btn primary" type="button" id="copy-btn" aria-haspopup="true" aria-expanded="false" title="Copy">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          <span class="label">Copy</span>
+        </button>
+        <div class="menu-list" role="menu">
+          <button type="button" role="menuitem" data-copy="text">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 6.1H3M21 12.1H3M15.1 18H3"/></svg>
+            <span>Copy text<small>The note as plain text</small></span>
+          </button>
+          <button type="button" role="menuitem" data-copy="markdown">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>
+            <span>Copy Markdown<small>With headings, lists and links</small></span>
+          </button>
+          <button type="button" role="menuitem" data-copy="link">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+            <span>Copy link<small>This page's address</small></span>
+          </button>
+        </div>
+      </div>
+      <button class="btn icon" type="button" id="theme-btn" title="Switch light / dark" aria-label="Switch light / dark">
+        <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+<main>
+  <span class="kicker">Shared note</span>
+  <h1 class="title">{{.Title}}</h1>
+  <div class="meta">
+    <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>Updated {{.Updated}}</span>
+    <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>{{.Minutes}} min read</span>
+  </div>
+  <article id="content">
 {{.Body}}
-</article>
-<footer>
-  <span>Shared from Nexote</span>
-  <span>Updated {{.Updated}}</span>
+  </article>
+</main>
+<footer class="foot">
+  <span>Shared with Nexote</span>
+  <span>Read-only · updated {{.Updated}}</span>
 </footer>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<textarea id="markdown" hidden readonly>{{.Markdown}}</textarea>
+<script>
+(function () {
+  var root = document.documentElement;
+  var toastEl = document.getElementById("toast"), toastTimer;
+  function toast(text) {
+    toastEl.textContent = text; toastEl.classList.add("show");
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { toastEl.classList.remove("show"); }, 1600);
+  }
+  // Clipboard API where allowed (https), else the old textarea trick.
+  function copy(text, done) {
+    function fallback() {
+      var ta = document.createElement("textarea");
+      ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      var ok = false; try { ok = document.execCommand("copy"); } catch (e) {}
+      document.body.removeChild(ta); toast(ok ? done : "Couldn't copy");
+    }
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(function () { toast(done); }, fallback);
+    else fallback();
+  }
+
+  // Theme: light/dark toggle over the system default, remembered.
+  var themeBtn = document.getElementById("theme-btn");
+  function isDark() {
+    var t = root.dataset.theme;
+    return t ? t === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+  }
+  function paintToggle() {
+    var dark = isDark();
+    themeBtn.querySelector(".sun").style.display = dark ? "block" : "none";
+    themeBtn.querySelector(".moon").style.display = dark ? "none" : "block";
+    themeBtn.title = dark ? "Switch to light" : "Switch to dark";
+  }
+  themeBtn.addEventListener("click", function () {
+    var next = isDark() ? "light" : "dark";
+    root.dataset.theme = next;
+    try { localStorage.setItem("nexote-share-theme", next); } catch (e) {}
+    paintToggle();
+  });
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", paintToggle);
+  paintToggle();
+
+  // Copy menu.
+  var menu = document.getElementById("copy-menu"), copyBtn = document.getElementById("copy-btn");
+  function setOpen(open) { menu.classList.toggle("open", open); copyBtn.setAttribute("aria-expanded", String(open)); }
+  copyBtn.addEventListener("click", function (e) { e.stopPropagation(); setOpen(!menu.classList.contains("open")); });
+  document.addEventListener("click", function () { setOpen(false); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") setOpen(false); });
+  var title = document.querySelector("h1.title").textContent;
+  var content = document.getElementById("content");
+  menu.querySelectorAll("[data-copy]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var kind = b.getAttribute("data-copy");
+      if (kind === "text") {
+        // Without the page's own buttons and # anchors.
+        content.classList.add("copying");
+        var text = content.innerText.trim();
+        content.classList.remove("copying");
+        copy(title + "\n\n" + text, "Text copied");
+      }
+      else if (kind === "markdown") copy("# " + title + "\n\n" + document.getElementById("markdown").value.trim().replace(/\]\(\/pub\//g, "](" + location.origin + "/pub/"), "Markdown copied");
+      else copy(location.href, "Link copied");
+      setOpen(false);
+    });
+  });
+
+  // Code blocks: a copy button each.
+  content.querySelectorAll("pre").forEach(function (pre) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "btn code-copy"; b.textContent = "Copy";
+    var code = pre.querySelector("code") || pre;
+    b.addEventListener("click", function () { copy(code.textContent.replace(/\n$/, ""), "Code copied"); });
+    pre.appendChild(b);
+  });
+  // Tables scroll on their own on narrow screens.
+  content.querySelectorAll("table").forEach(function (t) {
+    var w = document.createElement("div"); w.className = "table-wrap";
+    t.parentNode.insertBefore(w, t); w.appendChild(t);
+  });
+  // Headings: a # link to share a section.
+  content.querySelectorAll("h1[id],h2[id],h3[id],h4[id]").forEach(function (h) {
+    var a = document.createElement("a");
+    a.className = "anchor"; a.href = "#" + h.id; a.textContent = "#"; a.setAttribute("aria-label", "Link to this section");
+    h.insertBefore(a, h.firstChild);
+  });
+  // Reading progress.
+  var bar = document.querySelector(".progress");
+  function progress() {
+    var max = document.documentElement.scrollHeight - innerHeight;
+    bar.style.transform = "scaleX(" + (max > 0 ? Math.min(1, scrollY / max) : 0) + ")";
+  }
+  addEventListener("scroll", progress, { passive: true }); addEventListener("resize", progress); progress();
+})();
+</script>
 </body>
 </html>
 `))

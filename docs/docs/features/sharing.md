@@ -10,7 +10,12 @@ Open the note's ⋯ menu (long-press on the phone) and choose **Share publicly�
 - **New link** retires the current one and makes a new one — use it when a link was sent somewhere it shouldn't have been.
 - **Turn off** ends the share; the link stops working at once.
 
-The page shows the note as it is now, with its images. It has no JavaScript and no tracking; the footer names Nexote and the note's last update. Changes to the note appear with the next page load.
+The page shows the note as it is now, with its images, in a clean reading layout: the title with the date of the last update and the reading time, callouts as colored boxes, highlights, tables and code like in the editor. Changes to the note appear with the next page load.
+
+- **Copy** (top right) copies the note as plain text, as Markdown (headings, lists and links kept; image links point at the share), or the page's link. Every code block has its own copy button.
+- The **sun/moon** button switches between light and dark; the choice is remembered in that browser, otherwise the page follows the system setting.
+- Headings get a `#` link on hover to point someone at a section; a thin bar at the top shows how far you've read. Printing leaves out the buttons.
+- The page loads nothing from elsewhere and has no tracking. A strict content security policy allows only its own small built-in script; search engines are asked not to index it.
 
 Who can share: editors of the note's vault. A link works while the note exists and the share is on; deleting the note (it lands in the trash) or turning the share off takes the page down.
 
