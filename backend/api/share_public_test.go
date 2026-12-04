@@ -148,6 +148,10 @@ func TestSharedBodyRendersEditorSyntax(t *testing.T) {
 		"[[not a link]] ==raw==",
 		"```",
 		"",
+		"```go",
+		"func main() { fmt.Println(\"[[x]]\") }",
+		"```",
+		"",
 		"<script>alert(1)</script>",
 	}, "\n")))
 	for _, want := range []string{
@@ -157,7 +161,11 @@ func TestSharedBodyRendersEditorSyntax(t *testing.T) {
 		`<span class="wikilink">the list</span>`,
 		`<span class="wikilink">Other note</span>`,
 		"<code>==not marked==</code>",
-		"[[not a link]] ==raw==",
+		"<pre><code>[[not a link]] ==raw==",
+		// Highlighted with a language label; [[ ]] inside stays literal.
+		`<div class="code" data-lang="go"><span class="code-lang">go</span><pre class="chroma"`,
+		`<span class="kd">func</span>`,
+		"[[x]]",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
@@ -165,5 +173,44 @@ func TestSharedBodyRendersEditorSyntax(t *testing.T) {
 	}
 	if strings.Contains(got, "<script>") || strings.Contains(got, "[!warning]") {
 		t.Errorf("raw HTML or callout marker leaked:\n%s", got)
+	}
+}
+
+// The highlighting colors follow the page's theme: GitHub light by default,
+// GitHub dark when the toggle forces dark or the system is dark.
+func TestHighlightCSSCoversBothThemes(t *testing.T) {
+	css := string(highlightCSS)
+	for _, want := range []string{
+		".chroma .kd {",
+		`:root[data-theme="dark"] .chroma .kd {`,
+		"@media (prefers-color-scheme: dark)",
+		`:root:not([data-theme="light"]) .chroma .kd {`,
+	} {
+		if !strings.Contains(css, want) {
+			t.Errorf("highlight CSS misses %q", want)
+		}
+	}
+	// Token backgrounds (diff lines) are fine; the block's own rule and
+	// lexer errors must not be painted.
+	for _, line := range strings.Split(css, "\n") {
+		sel, _, found := strings.Cut(line, "{")
+		if !found {
+			continue
+		}
+		sel = strings.TrimSpace(sel)
+		if strings.HasSuffix(sel, ".chroma") || strings.HasSuffix(sel, ".bg") || strings.HasSuffix(sel, ".err") {
+			t.Errorf("block-level or error rule left in: %s", line)
+		}
+	}
+	// Every token the light palette colors is recolored or reset in dark,
+	// or it keeps a light-theme color (dark gray on the dark page).
+	for _, line := range strings.Split(css, "\n") {
+		sel, _, found := strings.Cut(line, " {")
+		if !found || !strings.HasPrefix(sel, ".chroma ") {
+			continue
+		}
+		if !strings.Contains(css, `:root[data-theme="dark"] `+sel+" {") {
+			t.Errorf("dark theme leaves %s at its light color", sel)
+		}
 	}
 }

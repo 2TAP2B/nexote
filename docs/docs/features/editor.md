@@ -23,6 +23,7 @@ Related display options in **Settings › Editor**:
 
 - **Font**: Inter (default), System font, Lora or JetBrains Mono. Applies to the rendered view.
 - **Readable line length**: limits the rendered text to a narrow column. On phones narrower than 800 px the option is hidden.
+- **Code blocks › Font size**: 11 to 20 px, default 13. The text size of code blocks in the rendered view, independent of the body text.
 - **Raw markdown › Font size**: 12 to 24 px, default 16. Applies to the raw view.
 
 ## Wikilinks

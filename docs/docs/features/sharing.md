@@ -12,6 +12,7 @@ Open the note's â‹¯ menu (long-press on the phone) and choose **Share publiclyâ€
 
 The page shows the note as it is now, with its images, in a clean reading layout: the title with the date of the last update and the reading time, callouts as colored boxes, highlights, tables and code like in the editor. Changes to the note appear with the next page load.
 
+- **Code blocks** are syntax-highlighted when they name their language (```` ```go ````, ```` ```bash ````, ```` ```yaml ```` and some 250 others), in colors that fit the light and the dark theme; the language shows as a small label. Blocks without a language stay plain.
 - **Copy** (top right) copies the note as plain text, as Markdown (headings, lists and links kept; image links point at the share), or the page's link. Every code block has its own copy button.
 - The **sun/moon** button switches between light and dark; the choice is remembered in that browser, otherwise the page follows the system setting.
 - Headings get a `#` link on hover to point someone at a section; a thin bar at the top shows how far you've read. Printing leaves out the buttons.

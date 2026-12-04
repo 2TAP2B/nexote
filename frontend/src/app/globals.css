@@ -693,14 +693,20 @@ body {
   font-style: italic;
 }
 
-/* Code blocks (fenced) */
+/* Code blocks (fenced). Their size is a setting of its own (Settings ›
+ * Editor › Code blocks → --code-font-size on the editor's scroll box);
+ * CodeMirror otherwise inherits the 16px body text. */
 .milkdown .ProseMirror pre {
   border-radius: 8px;
   margin: 20px 0;
   padding: 16px 20px;
-  font-size: 14px;
+  font-size: var(--code-font-size, 13px);
   line-height: 1.6;
   background: var(--crepe-color-surface-low);
+}
+.milkdown .milkdown-code-block .cm-editor {
+  font-size: var(--code-font-size, 13px);
+  line-height: 1.6;
 }
 
 /* Horizontal rule */

@@ -657,6 +657,7 @@ export default function EditorPane({
           style={
             {
               "--editor-font-size": `${settings.editorFontSize}px`,
+              "--code-font-size": `${settings.codeFontSize}px`,
               "--editor-font-family": editorFontStack(settings.editorFontFamily) || undefined,
               "--editor-max-width": settings.readableLineLength ? "750px" : undefined,
             } as React.CSSProperties

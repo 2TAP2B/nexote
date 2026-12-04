@@ -52,6 +52,8 @@ export type AppSettings = {
   // means "Untitled".
   titleTemplate: string;
   editorFontSize: number;
+  /** Code blocks in the rendered editor, in px (Settings › Editor). */
+  codeFontSize: number;
   aiBaseUrl: string;
   aiApiKey: string;
   aiModel: string;
@@ -116,6 +118,7 @@ export type AppSettings = {
 export const DEFAULT_SETTINGS: AppSettings = {
   titleTemplate: "DAY DD-MM-YYYY HH:mm",
   editorFontSize: 16,
+  codeFontSize: 13,
   aiBaseUrl: "",
   aiApiKey: "",
   aiModel: "",

@@ -352,6 +352,7 @@ export default function MobileNoteView({
         style={
           {
             "--editor-font-size": `${settings.editorFontSize}px`,
+            "--code-font-size": `${settings.codeFontSize}px`,
             "--editor-font-family": editorFontStack(settings.editorFontFamily) || undefined,
             // Readable line length (tablets; a phone is narrower anyway).
             "--editor-max-width": settings.readableLineLength ? "750px" : undefined,

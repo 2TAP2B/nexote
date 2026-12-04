@@ -167,6 +167,7 @@ func (h *Handler) publicSharePage(w http.ResponseWriter, r *http.Request) {
 		Minutes:  readingMinutes(body),
 		Body:     renderSharedBody(body),
 		Markdown: body,
+		Code:     highlightCSS,
 	}); err != nil {
 		return
 	}
@@ -222,7 +223,7 @@ func readingMinutes(body string) int {
 func renderSharedBody(body string) template.HTML {
 	var out strings.Builder
 	md := goldmark.New(
-		goldmark.WithExtensions(extension.Table, extension.Strikethrough, extension.Linkify, extension.TaskList),
+		goldmark.WithExtensions(extension.Table, extension.Strikethrough, extension.Linkify, extension.TaskList, codeHighlighting()),
 		goldmark.WithParserOptions(parser.WithAutoHeadingID()),
 		goldmark.WithRendererOptions(gmhtml.WithHardWraps()),
 	)
@@ -303,6 +304,8 @@ type publicPageData struct {
 	Minutes  int
 	Body     template.HTML
 	Markdown string
+	// Code is the syntax-highlighting stylesheet (share_highlight.go).
+	Code template.CSS
 }
 
 // The page is self-contained (inline styles and one small inline script, no
@@ -418,10 +421,15 @@ var publicPageTemplate = template.Must(template.New("share").Parse(`<!doctype ht
   li > input[type="checkbox"] { margin: 0 .55em 0 0; accent-color: var(--accent); transform: translateY(.1em); opacity: 1; }
   code, pre { font-family: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace; }
   code { font-size: .86em; background: var(--code); padding: .15em .4em; border-radius: .35em; }
-  pre { position: relative; background: var(--code); border: 1px solid var(--border); border-radius: .75rem; padding: 1rem 1.1rem; overflow-x: auto; font-size: .86em; line-height: 1.55; }
+  pre { position: relative; background: var(--code); border: 1px solid var(--border); border-radius: .75rem; padding: 1rem 1.1rem; overflow-x: auto; font-size: .8em; line-height: 1.6; tab-size: 4; }
+  pre.chroma { background: var(--code); color: var(--fg); }
   pre code { background: none; padding: 0; font-size: inherit; }
-  .code-copy { position: absolute; top: .45rem; right: .45rem; height: 1.8rem; padding: 0 .55rem; font-size: .75rem; opacity: 0; background: var(--bg); border-color: var(--border); }
-  pre:hover .code-copy, .code-copy:focus { opacity: 1; }
+  .code { position: relative; margin: 0 0 1.1em; }
+  .code pre { margin: 0; }
+  .code[data-lang] pre { padding-top: 2.2rem; }
+  .code-lang { position: absolute; top: .7rem; left: 1.1rem; z-index: 1; pointer-events: none; font: 600 .68rem/1 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .05em; text-transform: lowercase; color: var(--faint); }
+  .code-copy { position: absolute; top: .45rem; right: .45rem; z-index: 1; height: 1.8rem; padding: 0 .55rem; font-size: .75rem; opacity: 0; background: var(--bg); border-color: var(--border); }
+  .code:hover .code-copy, pre:hover .code-copy, .code-copy:focus { opacity: 1; }
   @media (hover: none) { .code-copy { opacity: 1; } }
   blockquote { margin-left: 0; padding: .6rem 1.1rem; border-left: 3px solid var(--border); color: var(--muted); }
   blockquote > :last-child { margin-bottom: 0; }
@@ -452,6 +460,7 @@ var publicPageTemplate = template.Must(template.New("share").Parse(`<!doctype ht
     main { padding-top: 0; }
     body { background: #fff; color: #000; }
   }
+  {{.Code}}
 </style>
 </head>
 <body>
@@ -579,7 +588,9 @@ var publicPageTemplate = template.Must(template.New("share").Parse(`<!doctype ht
     b.type = "button"; b.className = "btn code-copy"; b.textContent = "Copy";
     var code = pre.querySelector("code") || pre;
     b.addEventListener("click", function () { copy(code.textContent.replace(/\n$/, ""), "Code copied"); });
-    pre.appendChild(b);
+    // On the wrapper (not the scrolling <pre>), so it stays put.
+    var holder = pre.parentNode && pre.parentNode.classList && pre.parentNode.classList.contains("code") ? pre.parentNode : pre;
+    holder.appendChild(b);
   });
   // Tables scroll on their own on narrow screens.
   content.querySelectorAll("table").forEach(function (t) {

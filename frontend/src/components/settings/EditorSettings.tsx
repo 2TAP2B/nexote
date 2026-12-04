@@ -80,6 +80,18 @@ export function EditorSettings() {
         />
       </SettingGroup>
 
+      <SettingGroup heading="Code blocks">
+        <SliderSetting
+          name="Font size"
+          description="The text size of code blocks in notes."
+          value={settings.codeFontSize}
+          min={11}
+          max={20}
+          format={(v) => `${v}px`}
+          onChange={(v) => updateSettings({ codeFontSize: v })}
+        />
+      </SettingGroup>
+
       <SettingGroup heading="Raw markdown">
         <SliderSetting
           name="Font size"
