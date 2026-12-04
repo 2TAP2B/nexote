@@ -225,3 +225,6 @@ func (s *Store) NormalizeFileNames() (int, error) {
 	}
 	return renamed, nil
 }
+
+// FileNameBase is the exported file-name base of a title (export naming).
+func FileNameBase(title string) string { return fileNameBase(title) }

@@ -202,6 +202,8 @@ func (h *Handler) Routes() http.Handler {
 	pub.HandleFunc("GET /pub/{token}/images/{path...}", h.publicShareImage)
 
 	// Vault-scoped note routes
+	mux.HandleFunc("GET /api/vaults/{vaultId}/export", h.exportVault)
+	mux.HandleFunc("POST /api/vaults/{vaultId}/import", h.importVault)
 	mux.HandleFunc("GET /api/vaults/{vaultId}/notes", h.listNotes)
 	mux.HandleFunc("GET /api/vaults/{vaultId}/search", h.searchVault)
 	mux.HandleFunc("POST /api/vaults/{vaultId}/notes", h.createNote)

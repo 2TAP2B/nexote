@@ -368,3 +368,30 @@ func (s *Store) safeImagePath(relPath string) (string, bool) {
 	}
 	return p, true
 }
+
+// AttachmentPaths lists every attachment in the vault as a vault-relative
+// path (the app's internal folders skipped), sorted. Used by the vault
+// export.
+func (s *Store) AttachmentPaths() ([]string, error) {
+	var out []string
+	err := filepath.WalkDir(s.Dir, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if isInternalDir(d.Name()) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		rel, err := filepath.Rel(s.Dir, p)
+		if err != nil {
+			return nil
+		}
+		if IsAttachmentName(filepath.Base(rel)) {
+			out = append(out, filepath.ToSlash(rel))
+		}
+		return nil
+	})
+	return out, err
+}

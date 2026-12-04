@@ -774,6 +774,19 @@ export const api = {
     if (!res.ok) throw await failure(res, path);
     return (await res.json()) as ImageMeta;
   },
+  /** Download URL of a vault's ZIP export (notes in their folders, frontmatter
+   *  kept, attachments under attachments/). The session cookie authorizes it. */
+  exportVaultUrl: (vaultId: string) => `${vaultBase(vaultId)}/export`,
+  /** Adds the notes of a ZIP (a Nexote export or any folder of .md files) to
+   *  the vault; nothing is replaced or deleted. */
+  importNotes: async (vaultId: string, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    const path = `${vaultBase(vaultId)}/import`;
+    const res = await fetch(path, { method: "POST", body: form });
+    if (!res.ok) throw await failure(res, path);
+    return (await res.json()) as { imported: number; attachments: number; skipped: number };
+  },
   listImages: (vaultId: string) =>
     request<{ images: ImageMeta[] }>(`${vaultBase(vaultId)}/images`),
   removeImage: (vaultId: string, relPath: string) =>

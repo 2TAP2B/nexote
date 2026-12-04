@@ -1341,3 +1341,13 @@ func (s *Store) Search(q string, limit int) ([]SearchEntry, error) {
 	}
 	return results, nil
 }
+
+// SanitizePath cleans a note folder path the way UpdateInput.Path is cleaned
+// ("" for the vault root); an invalid path becomes "".
+func SanitizePath(p string) string { return sanitizePath(p) }
+
+// AttachmentURL builds the server-relative URL of an attachment in the vault
+// (GET /api/vaults/<vaultID>/images/<rel>).
+func (s *Store) AttachmentURL(vaultID, folder, name string) string {
+	return s.imageURL(vaultID, folder, name)
+}

@@ -1,6 +1,6 @@
 "use client";
 
-import { Pencil, Trash2 } from "lucide-react";
+import { Download, Pencil, Trash2, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { api, isCollectionsVault } from "@/lib/api";
@@ -10,13 +10,19 @@ import { useCanEdit } from "@/components/useCanEdit";
 import { IconPicker } from "./IconPicker";
 import {
   Button,
+  Dropdown,
   IconButton,
   SettingGroup,
   SettingItem,
   SettingRow,
   SettingsPage,
+  StatusText,
   TextInput,
   ToggleSetting,
+  cx,
+  errorText,
+  useIsMobileSettings,
+  type Status,
 } from "./ui";
 
 export function VaultSettings() {
@@ -68,8 +74,99 @@ export function VaultSettings() {
         </SettingRow>
       </SettingGroup>}
 
+      {regular.length > 0 && <TransferGroup vaults={regular} />}
+
       <CollectionVisibility />
     </SettingsPage>
+  );
+}
+
+/** Export a vault as a ZIP, or add the notes of a ZIP to one. */
+function TransferGroup({ vaults }: { vaults: VaultMeta[] }) {
+  const { activeVault, refreshVaultTree } = useNotes();
+  const [vaultId, setVaultId] = useState(
+    () => vaults.find((v) => v.id === activeVault?.id)?.id ?? vaults[0].id,
+  );
+  const [status, setStatus] = useState<Status | null>(null);
+  const [busy, setBusy] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const vault = vaults.find((v) => v.id === vaultId) ?? vaults[0];
+  const canImport = vault.role !== "viewer";
+  const mobile = useIsMobileSettings();
+
+  const runImport = async (file: File) => {
+    setBusy(true);
+    setStatus({ tone: "info", text: `Importing ${file.name}…` });
+    try {
+      const r = await api.importNotes(vault.id, file);
+      const parts = [`${r.imported} note${r.imported === 1 ? "" : "s"}`];
+      if (r.attachments) parts.push(`${r.attachments} attachment${r.attachments === 1 ? "" : "s"}`);
+      setStatus({
+        tone: r.imported ? "ok" : "info",
+        text: `Imported ${parts.join(" and ")} into “${vault.name}”${r.skipped ? ` (${r.skipped} skipped)` : ""}.`,
+      });
+      void refreshVaultTree(vault.id);
+    } catch (e) {
+      setStatus({ tone: "error", text: errorText(e, "Couldn't import the archive") });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <SettingGroup
+      heading="Import and export"
+      description={status ? <StatusText status={status} /> : "Notes travel as a ZIP of Markdown files with their frontmatter, in their folders, with attachments in attachments/. Other Markdown apps read it too."}
+    >
+      {vaults.length > 1 && (
+        <SettingItem name="Vault">
+          <Dropdown
+            label="Vault to export or import into"
+            value={vault.id}
+            options={vaults.map((v) => ({ value: v.id, label: v.name }))}
+            onChange={(id) => {
+              setVaultId(id);
+              setStatus(null);
+            }}
+          />
+        </SettingItem>
+      )}
+      <SettingItem name="Export" description={`Downloads “${vault.name}” as a ZIP.`}>
+        <a
+          href={api.exportVaultUrl(vault.id)}
+          download
+          className={cx(
+            "inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap border border-border bg-background font-medium text-foreground transition-colors hover:bg-muted",
+            mobile ? "h-10 rounded-lg px-4 text-[15px]" : "h-8 rounded-md px-3 text-[13px]",
+          )}
+        >
+          <Download className="h-4 w-4" />
+          Export
+        </a>
+      </SettingItem>
+      {canImport && (
+        <SettingItem
+          name="Import"
+          description="Adds the notes of a ZIP (a Nexote export or any folder of .md files). Nothing is replaced or deleted."
+        >
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".zip,application/zip"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file) void runImport(file);
+            }}
+          />
+          <Button disabled={busy} onClick={() => fileRef.current?.click()}>
+            <Upload className="h-4 w-4" />
+            {busy ? "Importing…" : "Import ZIP"}
+          </Button>
+        </SettingItem>
+      )}
+    </SettingGroup>
   );
 }
 
