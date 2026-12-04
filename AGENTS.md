@@ -93,6 +93,7 @@ touches**. Do not re-read the whole repo per session.
 | `notes/history.go` | Per-note full snapshots under `<store>/.history/<noteId>/<unix-nanos>.md`. |
 | `notes/trash.go` | Trash per store: `Delete`, sync's `DeleteIf` and `DeleteFolder` move notes to `<store>/.trash/<unix-nanos>-<id>/` (note file under its old name + `trash.json` {id, title, path, file, deletedAt}; notes of a deleted folder also get the attachments they reference under `files/`). One entry per id (re-trashing replaces the old entry, its version → history). `ListTrash`, `RestoreTrash` (normal `write` path → numbered file name on a taken title, folder recreated, `ErrRestoreConflict` when a live note has the id), `PurgeTrash`, `EmptyTrash`, `PurgeTrashOlderThan` (purging also drops the note's `.history` unless it lives again). `isInternalDir` (`.history`, `.trash`) is what every walk skips. Cross-store `MoveNote` deletes for good (`deleteNote(id, false)`). Tests: `notes/trash_test.go`. |
 | `api/trash.go` | Routes `GET /api/vaults/{vaultId}/trash` (viewer), `POST …/trash/{id}/restore`, `DELETE …/trash/{id}`, `DELETE …/trash` (editor; `journal`/`home` = own stores; restore publishes `tree-change`), `GET`/`PUT /api/trash/settings` (PUT admin-only) backed by `$NEXOTE_HOME/trash.json` (0600, `retentionDays`, default 30, 0 = keep forever). `StartTrashCleanup(interval)` (started hourly by `server.Open`, stopped by `Handler.Close`) runs `PurgeExpiredTrash` over every vault store and every user's journal/home store. Tests: `api/trash_test.go`. |
+| `api/share_public.go` | Public read-only links: `POST /api/vaults/{vaultId}/notes/{id}/share` `{enabled}` (editor; a fresh 22-char token in the note's frontmatter `share` each time, `""` = off; `notes.UpdateInput.Share`). Public routes `GET /pub/{token}` (self-contained HTML: goldmark, raw HTML escaped, title heading dropped, callout markers stripped, image URLs rewritten) and `GET /pub/{token}/images/{path...}` (only images the body references) live outside `authenticate` (`Routes()` dispatches `/pub/` first). Token → note via the self-healing `h.shares` cache, refilled from `ListResult.Shares`. Next proxies `/pub/*` like `/api/*`; `docker-compose.yml` carries commented Traefik labels for a router exposing only `/pub/` on port 8080. UI: `ShareDialog.tsx` from the note ⋯ menu (desktop `EditorPane`, phone `MobileOverflowMenu` via `MobileApp`; hidden in the unpaired app, journal notes and threads). Tests: `api/share_public_test.go`. |
 | `notes/snippet.go` | Plain-text note previews (`makeSnippet`, `contentSnippet`) for lists/history/search. Mirrored by `makeSnippet` in `src/lib/note-utils.ts` — keep both in sync. |
 | `notes/images.go` | Image + PDF upload/list/read/delete + cross-folder & cross-vault migration on note move (`IsAttachmentName` = image or PDF; `ListImages`/Images view stay images-only). `SavePDF` checks the `%PDF-` signature and names the file `<slug of original>-<6 chars>.pdf` (no spaces/parens: the URL regexes stop there). Traversal-guarded. |
 | `notes/bookmarks.go` | `idList` (order-preserving ID set) backing per-user `Bookmarks` and `Shortcuts`; legacy-file adoption. |
@@ -199,6 +200,12 @@ carelessly. Comments already live next to each one — read them before editing.
   mode a shared copy's member role is the server role, so viewer copies are
   read-only through the normal checks; the sync primitives' relaxed check
   (`contentNeed`) applies only in local mode, where `/api/sync/*` isn't served.
+  The one deliberate exception is the public share (`api/share_public.go`):
+  `/pub/{token}` and `/pub/{token}/images/…` are served outside `cors`/
+  `authenticate` (dispatched in `Routes()` before the mux), resolve the note
+  by its frontmatter `share` token across vault stores (never `journal`/`home`)
+  and serve only the note itself plus the images its body references. Keep
+  that allowlist; never route anything else under `/pub/`.
 - **Sessions and invites store only token hashes**; changing requests must come
   from `NEXOTE_PUBLIC_URL`'s origin. SSE events go only to their audience.
 

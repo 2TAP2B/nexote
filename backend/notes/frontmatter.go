@@ -49,6 +49,9 @@ type Meta struct {
 	Pinned   bool   `yaml:"pinned,omitempty"`
 	Priority int    `yaml:"priority,omitempty"`
 	Status   string `yaml:"status,omitempty"`
+	// Share is the public read-only link's token when the note is shared
+	// (see api/share_public.go); empty = not shared.
+	Share string `yaml:"share,omitempty"`
 }
 
 // Document is a parsed note: its metadata plus the markdown body.

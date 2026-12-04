@@ -13,6 +13,18 @@ services:
         NEXOTE_VERSION: ${NEXOTE_VERSION:-}
         NEXOTE_COMMIT: ${NEXOTE_COMMIT:-}
     container_name: nexote
+    # Public shares (a note's ⋯ menu › Share publicly) are read-only pages the
+    # backend serves under /pub/. With Traefik you can expose exactly those —
+    # not the app — by giving the container a second router on the backend
+    # port (8080), e.g. for a setup where Traefik is in front and Nexote is
+    # only reachable on the LAN (uncomment; replace host and resolver):
+    # labels:
+    #   - "traefik.enable=true"
+    #   - "traefik.http.routers.nexote-pub.rule=Host(`notes.example.com`) && PathPrefix(`/pub/`)"
+    #   - "traefik.http.routers.nexote-pub.entrypoints=websecure"
+    #   - "traefik.http.routers.nexote-pub.tls.certresolver=letsencrypt"
+    #   - "traefik.http.services.nexote-pub.loadbalancer.server.port=8080"
+    #   - "traefik.http.services.nexote-pub.loadbalancer.passhostheader=true"
     ports:
       # Single public port — Next proxies /api/* to the backend inside the
       # container, so only 3000 needs to be mapped. Uncomment 8080 to hit the

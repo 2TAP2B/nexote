@@ -6,6 +6,7 @@ import {
   Copy,
   Edit3,
   FolderInput,
+  Globe,
   History,
   ListTree,
   Sparkles,
@@ -30,6 +31,10 @@ type Props = {
   onRename: (id: string) => void;
   onHistory: (id: string) => void;
   onToc: () => void;
+  /** Opens the public-share dialog; undefined hides the entry (unpaired app). */
+  onShare?: (id: string) => void;
+  /** The note may be shared at all (not a journal note or thread). */
+  canShareNote?: boolean;
 };
 
 // The ⋮ menu for the open note, as an Obsidian-style bottom sheet. Mirrors
@@ -43,6 +48,8 @@ export default function MobileOverflowMenu({
   onRename,
   onHistory,
   onToc,
+  onShare,
+  canShareNote = false,
 }: Props) {
   const {
     bookmarks,
@@ -104,12 +111,15 @@ export default function MobileOverflowMenu({
       { label: "Note history", icon: <History size={19} />, onClick: () => onHistory(noteId) },
     ],
     canEdit
-      ? [
+        ? [
           { label: "Rename", icon: <Edit3 size={19} />, onClick: () => onRename(noteId) },
           { label: "Move to…", icon: <FolderInput size={19} />, onClick: () => onMoveTo(noteId) },
           { label: "Make a copy", icon: <Copy size={19} />, onClick: () => void copyNote(noteId) },
           ...(hasAI
             ? [{ label: "Generate AI title", icon: <Sparkles size={19} />, onClick: () => void handleGenerateTitle() }]
+            : []),
+          ...(onShare && canShareNote
+            ? [{ label: "Share publicly…", icon: <Globe size={19} />, onClick: () => onShare(noteId) }]
             : []),
         ]
       : [],

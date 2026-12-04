@@ -17,6 +17,9 @@ import NoteHistoryPanel from "@/components/NoteHistoryPanel";
 import type { SidebarView } from "@/components/Ribbon";
 import MobileSpacesPane from "@/components/spaces/MobileSpacesPane";
 import { useCanEdit } from "@/components/useCanEdit";
+import { useAuth } from "@/components/auth/AuthProvider";
+import ShareDialog from "@/components/ShareDialog";
+import { isAndroidApp } from "@/lib/app-info";
 import { useSwipeSidebar, type PagerFocus } from "@/components/useSwipeSidebar";
 import QuickCapturePane from "./QuickCapturePane";
 import ThreadView from "@/components/threads/ThreadView";
@@ -25,7 +28,7 @@ import { useSwipeToClose } from "@/components/threads/useSwipeToClose";
 import { useAndroidBack, useAndroidBackFallback } from "@/lib/android-back";
 import { api } from "@/lib/api";
 import { DASHBOARD_ID, useNotes } from "@/lib/notes-context";
-import { OPEN_THREAD_EVENT } from "@/lib/threads";
+import { OPEN_THREAD_EVENT, isThreadMeta } from "@/lib/threads";
 
 import MobileBottomPill from "./MobileBottomPill";
 import MobileNoteView from "./MobileNoteView";
@@ -60,6 +63,7 @@ export default function MobileApp() {
     allVaultData,
   } = useNotes();
   const { canEditSpace } = useCanEdit();
+  const { remote } = useAuth();
 
   // --- Screen / overlay state ---
   const { theme, setTheme } = useTheme();
@@ -78,6 +82,7 @@ export default function MobileApp() {
   const [tabSwitcherOpen, setTabSwitcherOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [overflowOpen, setOverflowOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [collectionFormOpen, setCollectionFormOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
@@ -485,7 +490,25 @@ export default function MobileApp() {
             setOverflowOpen(false);
             setPagerFocus("toc");
           }}
+          onShare={
+            isAndroidApp && remote === null
+              ? undefined
+              : (id) => {
+                  setOverflowOpen(false);
+                  setShareOpen(true);
+                }
+          }
+          canShareNote={Boolean(
+            activeNote &&
+              !isJournalNote(activeNote.id) &&
+              !isThreadMeta(activeNote) &&
+              remote !== null,
+          )}
         />
+      )}
+
+      {shareOpen && activeNote && (
+        <ShareDialog noteId={activeNote.id} onClose={() => setShareOpen(false)} />
       )}
 
       {historyOpen && activeNote && (

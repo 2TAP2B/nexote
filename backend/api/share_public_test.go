@@ -1,0 +1,106 @@
+package api
+
+import (
+	"encoding/json"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"nexote/accounts"
+	"nexote/notes"
+)
+
+// A shared note is readable under /pub/<token> without an account: the
+// rendered note, its referenced images and nothing else. Turning the share
+// off (or rotating it) retires the old link at once.
+func TestPublicShareServesTheNote(t *testing.T) {
+	e := newTestEnv(t)
+	alice, token := e.user("alice", accounts.RoleAdmin)
+	space, vault := e.space(alice, "Alice")
+	id := e.createNote(vault, token, "Trip plan")
+	rec := e.do("PUT", "/api/vaults/"+vault+"/notes/"+id, token, map[string]any{
+		"body": "## Trip plan\n\nPack light. Photo:\n\n![map](/api/vaults/" + vault + "/images/map-abc123.png)\n\n![other](/api/vaults/" + vault + "/images/elsewhere/x.png)",
+	})
+	e.expect(rec, http.StatusOK, "body with images")
+
+	// Only the referenced image exists; one more, referenced by nobody.
+	vaults, err := e.h.Registry.ListSpace(space.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	imgDir := ""
+	for _, v := range vaults {
+		if v.ID == vault {
+			imgDir = v.Path
+		}
+	}
+	if imgDir == "" {
+		t.Fatal("vault dir not found")
+	}
+	if err := os.MkdirAll(imgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(imgDir, "map-abc123.png"), []byte("png"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(imgDir, "secret.png"), []byte("png"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Off by default.
+	e.expect(e.do("GET", "/pub/some-token", "", nil), http.StatusNotFound, "unknown token")
+
+	// Enabling returns the token; the page renders without a session.
+	rec = e.do("POST", "/api/vaults/"+vault+"/notes/"+id+"/share", token, map[string]bool{"enabled": true})
+	e.expect(rec, http.StatusOK, "enable share")
+	var out struct {
+		ShareToken string `json:"shareToken"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &out)
+	if out.ShareToken == "" {
+		t.Fatal("no share token")
+	}
+
+	rec = e.do("GET", "/pub/"+out.ShareToken, "", nil)
+	e.expect(rec, http.StatusOK, "public page")
+	if !strings.Contains(rec.Body.String(), "Pack light") || !strings.Contains(rec.Body.String(), "Trip plan") {
+		t.Errorf("page misses the note text: %s", rec.Body.String()[:min(200, len(rec.Body.String()))])
+	}
+	if strings.Contains(rec.Body.String(), "/api/vaults/") {
+		t.Error("page still references private image URLs")
+	}
+	// The referenced image is public, the unreferenced one is not.
+	rec = e.do("GET", "/pub/"+out.ShareToken+"/images/map-abc123.png", "", nil)
+	e.expect(rec, http.StatusOK, "referenced image")
+	rec = e.do("GET", "/pub/"+out.ShareToken+"/images/secret.png", "", nil)
+	e.expect(rec, http.StatusNotFound, "unreferenced image")
+	rec = e.do("GET", "/pub/"+out.ShareToken+"/images/..%2fsecret.png", "", nil)
+	if rec.Code == http.StatusOK {
+		t.Error("traversal must not pass")
+	}
+
+	// A private note stays unreachable without a session.
+	e.expect(e.do("GET", "/api/vaults/"+vault+"/notes", "", nil), http.StatusUnauthorized, "API without session")
+
+	// Rotating the share retires the old token and issues a new one.
+	rec = e.do("POST", "/api/vaults/"+vault+"/notes/"+id+"/share", token, map[string]bool{"enabled": true})
+	var out2 struct {
+		ShareToken string `json:"shareToken"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &out2)
+	e.expect(e.do("GET", "/pub/"+out.ShareToken, "", nil), http.StatusNotFound, "old token after rotate")
+	e.expect(e.do("GET", "/pub/"+out2.ShareToken, "", nil), http.StatusOK, "new token after rotate")
+
+	// Disabling retires the link.
+	e.expect(e.do("POST", "/api/vaults/"+vault+"/notes/"+id+"/share", token, map[string]bool{"enabled": false}), http.StatusOK, "disable share")
+	e.expect(e.do("GET", "/pub/"+out2.ShareToken, "", nil), http.StatusNotFound, "token after disable")
+
+	// A viewer cannot share.
+	bob, bobToken := e.user("bob", accounts.RoleMember)
+	if _, err := e.h.Spaces.SetMember(space.ID, bob.ID, notes.SpaceViewer); err != nil {
+		t.Fatal(err)
+	}
+	e.expect(e.do("POST", "/api/vaults/"+vault+"/notes/"+id+"/share", bobToken, map[string]bool{"enabled": true}), http.StatusForbidden, "viewer enables share")
+}

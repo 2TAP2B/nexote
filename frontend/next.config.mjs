@@ -85,6 +85,12 @@ const serverConfig = {
         source: "/api/:path*",
         destination: `${backend}/api/:path*`,
       },
+      // Public share pages live on the backend (no session, self-contained
+      // HTML), so they work behind this proxy like every API route.
+      {
+        source: "/pub/:path*",
+        destination: `${backend}/pub/:path*`,
+      },
       // SPA deep-link routes — serve the same shell so the client can read the
       // URL via window.location and resolve the note client-side.
       { source: "/note/:vaultId/:noteId", destination: "/" },

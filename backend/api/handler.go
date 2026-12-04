@@ -66,6 +66,11 @@ type Handler struct {
 	// folders, Collections vault) were ensured since start.
 	colMu            sync.Mutex
 	collectionsReady map[string]bool
+
+	// shares caches public share tokens → notes (publicShare); guarded by
+	// sharesMu, self-healing on every hit.
+	sharesMu sync.Mutex
+	shares   map[string]shareHit
 }
 
 // Config wires the API to its storage.
@@ -99,6 +104,7 @@ func New(cfg Config) (*Handler, error) {
 		ceremonies:       accounts.NewCeremonies(),
 		personal:         map[string]*notes.Store{},
 		collectionsReady: map[string]bool{},
+		shares:           map[string]shareHit{},
 	}
 	hasUsers, err := cfg.Accounts.HasUsers()
 	if err != nil {
@@ -186,6 +192,14 @@ func (h *Handler) Routes() http.Handler {
 
 	// Change notification stream (Server-Sent Events)
 	mux.HandleFunc("GET /api/events", h.streamEvents)
+
+	// Public shares: setShareNote manages a note's token (editors), the /pub
+	// routes serve it without an account. They live outside the mux below so
+	// authenticate never sees them; a reverse proxy can expose /pub/ alone.
+	mux.HandleFunc("POST /api/vaults/{vaultId}/notes/{id}/share", h.setShareNote)
+	pub := http.NewServeMux()
+	pub.HandleFunc("GET /pub/{token}", h.publicSharePage)
+	pub.HandleFunc("GET /pub/{token}/images/{path...}", h.publicShareImage)
 
 	// Vault-scoped note routes
 	mux.HandleFunc("GET /api/vaults/{vaultId}/notes", h.listNotes)
@@ -281,7 +295,13 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /api/metadata/book/search", h.bookSearch)
 	mux.HandleFunc("POST /api/metadata/cover", h.metadataCover)
 
-	return h.cors(h.authenticate(mux))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/pub/") {
+			pub.ServeHTTP(w, r)
+			return
+		}
+		h.cors(h.authenticate(mux)).ServeHTTP(w, r)
+	})
 }
 
 // cors allows the Next.js dev server (and any local client) to call the API
@@ -1326,6 +1346,7 @@ type Payload struct {
 	Pinned     bool              `json:"pinned,omitempty"`
 	Priority   int               `json:"priority,omitempty"`
 	Status     string            `json:"status,omitempty"`
+	Share      string            `json:"share,omitempty"`
 }
 
 func toPayload(d notes.Document) Payload {
@@ -1349,6 +1370,7 @@ func toPayload(d notes.Document) Payload {
 		Pinned:     d.Meta.Pinned,
 		Priority:   d.Meta.Priority,
 		Status:     d.Meta.Status,
+		Share:      d.Meta.Share,
 	}
 }
 

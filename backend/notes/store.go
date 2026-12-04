@@ -145,9 +145,12 @@ type FolderEntry struct {
 }
 
 // ListResult is the full tree returned by List: notes plus empty folders.
+// Shares maps public share tokens to note ids (public share lookup,
+// api/share_public.go); empty unless a note is shared.
 type ListResult struct {
-	Notes   []Entry      `json:"notes"`
-	Folders []FolderEntry `json:"folders"`
+	Notes   []Entry           `json:"notes"`
+	Folders []FolderEntry     `json:"folders"`
+	Shares  map[string]string `json:"shares,omitempty"`
 }
 
 // List walks the store recursively and returns metadata for every note plus
@@ -160,6 +163,7 @@ func (s *Store) List() (ListResult, error) {
 	var folders []FolderEntry = []FolderEntry{}
 
 	idx := make(map[string]string)
+	shares := map[string]string{}
 	// One entry per note id. A second file with the same id appears when a
 	// listing races a rename (new name written, old one not yet removed) or
 	// after a crash in between; the newest version wins.
@@ -225,6 +229,9 @@ func (s *Store) List() (ListResult, error) {
 			Priority:   doc.Meta.Priority,
 			Status:     doc.Meta.Status,
 		}
+		if doc.Meta.Share != "" {
+			shares[doc.Meta.Share] = doc.Meta.ID
+		}
 		if i, dup := pos[id]; dup {
 			prev := notes[i]
 			newer := entry.UpdatedAt.After(prev.UpdatedAt) ||
@@ -261,7 +268,7 @@ func (s *Store) List() (ListResult, error) {
 	s.index = idx
 	s.mu.Unlock()
 
-	return ListResult{Notes: notes, Folders: folders}, nil
+	return ListResult{Notes: notes, Folders: folders, Shares: shares}, nil
 }
 
 // Get returns the full document for id.
@@ -506,6 +513,8 @@ type UpdateInput struct {
 	Pinned            *bool             `json:"pinned,omitempty"`
 	Priority          *int              `json:"priority,omitempty"`
 	Status            *string           `json:"status,omitempty"`
+	// Share "" clears the public share, a token sets it (setShareNote).
+	Share             *string           `json:"share,omitempty"`
 	ExpectedUpdatedAt *string           `json:"expectedUpdatedAt,omitempty"`
 }
 
@@ -583,6 +592,9 @@ func (s *Store) Update(id string, in UpdateInput) (Document, error) {
 	}
 	if in.Status != nil {
 		doc.Meta.Status = strings.TrimSpace(*in.Status)
+	}
+	if in.Share != nil {
+		doc.Meta.Share = strings.TrimSpace(*in.Share)
 	}
 
 	// When the note moves to a different folder, physically move any image

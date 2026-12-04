@@ -12,6 +12,7 @@ import {
   Ellipsis,
   Eye,
   FileText,
+  Globe,
   History,
   ListTree,
   Loader2,
@@ -26,11 +27,15 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useNotes } from "@/lib/notes-context";
+import { isThreadMeta } from "@/lib/threads";
 
 import { generateNoteTitle } from "@/lib/ai";
 import { extractTitleHeading, replaceOrAddTitleHeading, shownNoteTitle } from "@/lib/note-utils";
 import { editorFontStack } from "@/lib/editor-fonts";
 import ContextMenu from "@/components/ContextMenu";
+import ShareDialog from "@/components/ShareDialog";
+import { isAndroidApp } from "@/lib/app-info";
+import { useAuth } from "@/components/auth/AuthProvider";
 import { ActionMenu, anchorBelow, type MenuAnchor } from "@/components/ActionMenu";
 import AICommandPanel from "@/components/AICommandPanel";
 import { CollectionBadge } from "@/components/collections/CollectionArt";
@@ -67,6 +72,10 @@ export default function EditorPane({
     useNotes();
   const { canEditNote, canEditSpace } = useCanEdit();
   const readOnly = !canEditNote(activeId);
+  // Public shares are a server feature: hidden in the app unless it is paired
+  // (the link points at the server, not the phone's engine).
+  const { remote } = useAuth();
+  const canShare = (canEditSpace || !readOnly) && (!isAndroidApp || remote !== null);
 
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
@@ -75,6 +84,7 @@ export default function EditorPane({
   const [titleDraft, setTitleDraft] = useState("");
   const [bodyKey, setBodyKey] = useState(0);
   const [overflowMenu, setOverflowMenu] = useState<{ x: number; y: number } | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
   const [rawMode, setRawMode] = useState(() => settings.defaultRawMode);
   const [historyOpen, setHistoryOpen] = useState(false);
 
@@ -616,8 +626,22 @@ export default function EditorPane({
                     onClick: startEditingTitle,
                   },
                 ]),
+            ...(canShare && activeNote && !isJournalNote(activeNote.id) && !isThreadMeta(activeNote)
+              ? [
+                  { label: "", onClick: () => {}, separator: true },
+                  {
+                    label: "Share publicly…",
+                    icon: <Globe className="h-4 w-4" />,
+                    onClick: () => setShareOpen(true),
+                  },
+                ]
+              : []),
           ]}
         />
+      )}
+
+      {shareOpen && activeNote && (
+        <ShareDialog noteId={activeNote.id} onClose={() => setShareOpen(false)} />
       )}
 
       {/* Editor — the wrapper scrolls (native page-style scrollbar); the

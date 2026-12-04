@@ -25,6 +25,8 @@ export type NoteMeta = {
   pinned?: boolean;
   priority?: number;
   status?: string;
+  /** Token of the public read-only link (/pub/<share>) when the note is shared. */
+  share?: string;
 };
 
 export type Note = NoteMeta & {
@@ -903,6 +905,11 @@ export const api = {
   renamePasskey: (id: string, name: string) =>
     request<void>(accountPath(`/api/me/passkeys/${encodeURIComponent(id)}`), json("PATCH", { name })),
   removePasskey: (id: string) => request<void>(accountPath(`/api/me/passkeys/${encodeURIComponent(id)}`), json("DELETE")),
+  /** Public read-only link: turns a note's share on (fresh token, so calling
+   *  again rotates the link) or off. The page lives under /pub/ on the server. */
+  setShare: (vaultId: string, id: string, enabled: boolean) =>
+    request<{ shareToken: string }>(`${vaultBase(vaultId)}/notes/${id}/share`, json("POST", { enabled })),
+
   /** Active accounts, to add as space members. */
   listUsers: () => request<{ users: DirectoryUser[] }>(accountPath("/api/users")),
 
