@@ -30,6 +30,7 @@ $NEXOTE_HOME/
         ├── Projects/
         │   └── Garden plan.md
         ├── folders.json         # folder color labels
+        ├── folder-icons.json    # folder icons
         ├── .bookmarks-<userId>.json
         ├── .shortcuts-<userId>.json
         ├── .history/
@@ -86,7 +87,8 @@ See also [[Ideas]].
 | `collection` | Id of the collection an item belongs to. |
 | `cover` | Cover image of a collection item. |
 | `fields` | Map of a collection item's field values, keyed by field. |
-| `icon` | Optional icon of the note. |
+| `icon` | Optional icon of the note (a name from the icon picker, e.g. `ShoppingCart`). |
+| `color` | Optional label color of the note in the tree: `red`, `orange`, `yellow`, `green`, `blue` or `purple`. |
 | `artist`, `year`, `genre`, `wantlist` | Legacy fields of the early record feature (`type: vinyl`). Such notes are converted into items of the Vinyls collection, with the values moved into `fields`. |
 
 Apart from `id`, `title`, `createdAt` and `updatedAt`, fields that are empty are left out of the file.

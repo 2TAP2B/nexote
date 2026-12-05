@@ -175,6 +175,16 @@ The buttons above the tree, from left to right:
 
 The tree follows the open note: opening a note (from search, a link or the dashboard) opens its folders so it is visible. Sort order, card view and which folders are open are remembered per device; folders with the same name in different vaults open and close independently.
 
+### Icons and colors
+
+Notes and folders can carry an icon and a color, anywhere in the tree, the vault's top level included. Right-click a note or folder (long press on a phone or tablet) and choose **Icon and color…**:
+
+- the top row sets the color: red, orange, yellow, green, blue or purple, or none; the icon in the tree takes that color;
+- below are about 230 icons in groups (notes and writing, organizing, tasks and time, work and money, home, travel and nature, food, media, tech, …); the search field finds them by name, for example "cart", "plane" or "book";
+- **Default icon** goes back to the normal note or folder icon.
+
+Choosing a color keeps the picker open so you can pick an icon too; choosing an icon closes it. Vaults have an icon too (right-click the vault › **Pick icon**), from the same set. Icons and colors are stored with the data, so every device and every member of a shared space sees them: a note's in its frontmatter (`icon`, `color`), a folder's in the vault's `folder-icons.json` and `folders.json`.
+
 ## Dashboard
 
 The dashboard is the pinned first tab: a greeting with counts, the search bar and sections for quick actions, recently edited notes, collections, the journal calendar, shortcuts, bookmarks, open tasks, open threads, tags and (desktop only) the hotkeys. The **Threads** section lists open (unsolved) threads: pinned ones first, then by priority (Critical first), then the most recent activity; a click opens the thread, **All** the Threads view.

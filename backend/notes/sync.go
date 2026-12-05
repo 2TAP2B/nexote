@@ -430,3 +430,11 @@ func (s *Store) FolderLabels() map[string]string {
 	}
 	return out
 }
+
+// FolderIcons returns a copy of the folder icons, keyed by folder path
+// (never nil, so a sync manifest always carries the field).
+func (s *Store) FolderIcons() map[string]string {
+	folderLabelsMu.Lock()
+	defer folderLabelsMu.Unlock()
+	return s.readFolderIcons()
+}

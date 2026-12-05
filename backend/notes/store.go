@@ -130,6 +130,7 @@ type Entry struct {
 	Wantlist   *bool             `json:"wantlist,omitempty"`
 	Cover       string            `json:"cover,omitempty"`
 	Icon        string            `json:"icon,omitempty"`
+	Color       string            `json:"color,omitempty"`
 	Collection  string            `json:"collection,omitempty"`
 	Fields     map[string]string `json:"fields,omitempty"`
 	Pinned     bool              `json:"pinned,omitempty"`
@@ -142,6 +143,7 @@ type FolderEntry struct {
 	Path  string `json:"path"`
 	Name  string `json:"name"`
 	Label string `json:"label,omitempty"` // Finder-style color label
+	Icon  string `json:"icon,omitempty"`  // lucide icon name
 }
 
 // ListResult is the full tree returned by List: notes plus empty folders.
@@ -223,6 +225,7 @@ func (s *Store) List() (ListResult, error) {
 			Wantlist:   doc.Meta.Wantlist,
 			Cover:      doc.Meta.Cover,
 			Icon:       doc.Meta.Icon,
+			Color:      doc.Meta.Color,
 			Collection: doc.Meta.Collection,
 			Fields:     doc.Meta.Fields,
 			Pinned:     doc.Meta.Pinned,
@@ -253,13 +256,12 @@ func (s *Store) List() (ListResult, error) {
 		return ListResult{}, fmt.Errorf("walk notes dir: %w", err)
 	}
 
-	// Merge the Finder-style folder labels into the folder entries.
-	labels := s.readFolderLabels()
-	if len(labels) > 0 {
+	// Merge the folder decorations (label colors, icons) into the entries.
+	labels, icons := s.readFolderLabels(), s.readFolderIcons()
+	if len(labels)+len(icons) > 0 {
 		for i, f := range folders {
-			if labels[f.Path] != "" {
-				folders[i].Label = labels[f.Path]
-			}
+			folders[i].Label = labels[f.Path]
+			folders[i].Icon = icons[f.Path]
 		}
 	}
 
@@ -508,6 +510,8 @@ type UpdateInput struct {
 	Wantlist          *bool             `json:"wantlist,omitempty"`
 	Cover             *string           `json:"cover,omitempty"`
 	Icon              *string           `json:"icon,omitempty"`
+	// Color is the note's label color ("" clears it), like a folder label.
+	Color             *string           `json:"color,omitempty"`
 	Collection        *string           `json:"collection,omitempty"`
 	Fields            map[string]string `json:"fields,omitempty"`
 	Pinned            *bool             `json:"pinned,omitempty"`
@@ -576,6 +580,9 @@ func (s *Store) Update(id string, in UpdateInput) (Document, error) {
 	}
 	if in.Icon != nil {
 		doc.Meta.Icon = *in.Icon
+	}
+	if in.Color != nil {
+		doc.Meta.Color = *in.Color
 	}
 	if in.Collection != nil {
 		doc.Meta.Collection = *in.Collection

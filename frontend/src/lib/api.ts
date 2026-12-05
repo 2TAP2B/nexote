@@ -19,6 +19,8 @@ export type NoteMeta = {
   wantlist?: boolean;
   cover?: string;
   icon?: string;
+  /** Label color in the tree ("red" | "orange" | …, see FOLDER_LABEL_COLORS). */
+  color?: string;
   collection?: string;
   fields?: Record<string, string>;
   /** Threads: pinned to the top, priority 1 (highest) … 5, status "done" = solved. */
@@ -44,6 +46,8 @@ export type NoteInput = {
   wantlist?: boolean | null;
   cover?: string | null;
   icon?: string | null;
+  /** "" clears it. */
+  color?: string | null;
   collection?: string | null;
   fields?: Record<string, string> | null;
   pinned?: boolean;
@@ -79,9 +83,11 @@ export type FolderMeta = {
   name: string;
   /** Finder-style color label, e.g. "red" | "orange" | "yellow" | "green" | "blue" | "purple". */
   label?: string;
+  /** Icon name (lib/icons.ts); none = the folder icon. */
+  icon?: string;
 };
 
-// The six macOS label colors offered by the tree context menu.
+// The six macOS label colors for folders and notes (icon and color picker).
 export const FOLDER_LABEL_COLORS = [
   "red",
   "orange",
@@ -616,7 +622,7 @@ export const api = {
     request<Note>(`/api/journal/notes/${id}`),
   journalUpdate: (
     id: string,
-    input: { title?: string; body?: string; icon?: string | null },
+    input: { title?: string; body?: string; icon?: string | null; color?: string | null },
   ) =>
     request<Note>(`/api/journal/notes/${id}`, {
       method: "PUT",
@@ -709,6 +715,12 @@ export const api = {
     request<void>(`${vaultBase(vaultId)}/folders/label`, {
       method: "PUT",
       body: JSON.stringify({ path, color }),
+    }),
+  /** "" clears the icon. Same route as the label: the server sets what's sent. */
+  setFolderIcon: (vaultId: string, path: string, icon: string) =>
+    request<void>(`${vaultBase(vaultId)}/folders/label`, {
+      method: "PUT",
+      body: JSON.stringify({ path, icon }),
     }),
   removeFolder: (vaultId: string, path: string) =>
     request<void>(`${vaultBase(vaultId)}/folders/${path}`, {

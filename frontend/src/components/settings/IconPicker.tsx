@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { useAndroidBack } from "@/lib/android-back";
-import { getIcon, ICON_OPTIONS, type IconComponent } from "@/lib/icons";
+import { IconGrid, placePopover } from "@/components/IconGrid";
+import { getIcon, type IconComponent } from "@/lib/icons";
 import { cx, useIsMobileSettings } from "./ui";
 
 const COLS = 8;
@@ -32,7 +33,7 @@ export function IconPicker({
 }) {
   const mobile = useIsMobileSettings();
   const cell = mobile ? 40 : 36;
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; maxHeight: number } | null>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
   const Current = getIcon(value, fallback);
@@ -45,13 +46,8 @@ export function IconPicker({
       return;
     }
     const r = btnRef.current.getBoundingClientRect();
-    const rows = Math.ceil(ICON_OPTIONS.length / COLS);
     const width = COLS * cell + (COLS - 1) * GAP + 2 * PAD;
-    const height = Math.min(rows * cell + (rows - 1) * GAP + 2 * PAD, window.innerHeight * 0.7);
-    const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
-    const below = r.bottom + 4;
-    const top = below + height > window.innerHeight - 8 ? Math.max(8, r.top - height - 4) : below;
-    setPos({ left, top });
+    setPos(placePopover(r.left, r.top, r.bottom, width));
   };
 
   useEffect(() => {
@@ -103,31 +99,18 @@ export function IconPicker({
             role="dialog"
             aria-label={label}
             data-settings-popover=""
-            className="fixed z-[80] max-h-[70vh] overflow-y-auto rounded-lg border border-border bg-background shadow-xl"
-            style={{ left: pos.left, top: pos.top, padding: PAD }}
+            className="fixed z-[80] overflow-y-auto rounded-lg border border-border bg-background shadow-xl"
+            style={{ left: pos.left, top: pos.top, maxHeight: pos.maxHeight, padding: PAD }}
           >
-            <div className="grid" style={{ gridTemplateColumns: `repeat(${COLS}, ${cell}px)`, gap: GAP }}>
-              {ICON_OPTIONS.map(({ name, icon: Icon }) => (
-                <button
-                  key={name}
-                  type="button"
-                  title={name}
-                  aria-label={name}
-                  aria-pressed={name === value}
-                  onClick={() => {
-                    onChange(name);
-                    setPos(null);
-                  }}
-                  className={cx(
-                    "flex items-center justify-center rounded-md transition-colors hover:bg-muted",
-                    name === value ? "bg-primary/15 text-primary" : "text-muted-foreground",
-                  )}
-                  style={{ width: cell, height: cell }}
-                >
-                  <Icon size={18} />
-                </button>
-              ))}
-            </div>
+            <IconGrid
+              value={value}
+              cell={cell}
+              cols={COLS}
+              onIcon={(name) => {
+                if (name) onChange(name);
+                setPos(null);
+              }}
+            />
           </div>,
           document.body,
         )}

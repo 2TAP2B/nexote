@@ -51,6 +51,7 @@ type scopeBase struct {
 	Attachments map[string]int64    `json:"attachments"`
 	Folders     map[string]bool     `json:"folders"`
 	Labels      map[string]string   `json:"labels"`
+	Icons       map[string]string   `json:"icons"`
 	Bookmarks   []string            `json:"bookmarks"`
 	Shortcuts   []string            `json:"shortcuts"`
 }
@@ -77,6 +78,7 @@ func newScopeBase() *scopeBase {
 		Attachments: map[string]int64{},
 		Folders:     map[string]bool{},
 		Labels:      map[string]string{},
+		Icons:       map[string]string{},
 	}
 }
 
@@ -98,6 +100,9 @@ func (st *syncState) scope(id string) *scopeBase {
 	}
 	if b.Labels == nil {
 		b.Labels = map[string]string{}
+	}
+	if b.Icons == nil {
+		b.Icons = map[string]string{}
 	}
 	return b
 }

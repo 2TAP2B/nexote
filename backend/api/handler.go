@@ -883,7 +883,7 @@ func (h *Handler) updateNote(w http.ResponseWriter, r *http.Request) {
 // listVisibleChange reports whether an update changed what note lists show
 // (title, folder, tags, gallery fields…), not just the body.
 func listVisibleChange(a, b notes.Meta) bool {
-	return a.Title != b.Title || a.Path != b.Path || a.Icon != b.Icon || a.Cover != b.Cover ||
+	return a.Title != b.Title || a.Path != b.Path || a.Icon != b.Icon || a.Color != b.Color || a.Cover != b.Cover ||
 		a.Collection != b.Collection || a.Type != b.Type || a.Artist != b.Artist ||
 		a.Year != b.Year || a.Genre != b.Genre ||
 		!slices.Equal(a.Tags, b.Tags) || !maps.Equal(a.Fields, b.Fields) ||
@@ -1009,8 +1009,10 @@ func (h *Handler) deleteFolder(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// setFolderLabel stores (or clears) the Finder-style color label of a
-// folder. Body: {path, color} — empty color clears the label.
+// setFolderLabel stores (or clears) a folder's decorations. Body:
+// {path, color?, icon?}; each given field is set, "" clears it. (One route
+// for both, so no second folder name is reserved next to "label" by
+// `PUT folders/{path...}`.)
 func (h *Handler) setFolderLabel(w http.ResponseWriter, r *http.Request) {
 	store, _, err := h.resolveStore(r)
 	if err != nil {
@@ -1018,16 +1020,25 @@ func (h *Handler) setFolderLabel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Path  string `json:"path"`
-		Color string `json:"color"`
+		Path  string  `json:"path"`
+		Color *string `json:"color"`
+		Icon  *string `json:"icon"`
 	}
 	if err := decodeBody(r, &in); err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	if err := store.LabelFolder(in.Path, in.Color); err != nil {
-		writeError(w, http.StatusBadRequest, err)
-		return
+	if in.Color != nil {
+		if err := store.LabelFolder(in.Path, *in.Color); err != nil {
+			writeError(w, http.StatusBadRequest, err)
+			return
+		}
+	}
+	if in.Icon != nil {
+		if err := store.IconFolder(in.Path, *in.Icon); err != nil {
+			writeError(w, http.StatusBadRequest, err)
+			return
+		}
 	}
 	h.publishTree(r, r.PathValue("vaultId"))
 	w.WriteHeader(http.StatusNoContent)
@@ -1351,6 +1362,7 @@ type Payload struct {
 	Wantlist   *bool             `json:"wantlist,omitempty"`
 	Cover       string            `json:"cover,omitempty"`
 	Icon        string            `json:"icon,omitempty"`
+	Color       string            `json:"color,omitempty"`
 	Collection  string            `json:"collection,omitempty"`
 	Fields     map[string]string `json:"fields,omitempty"`
 	Pinned     bool              `json:"pinned,omitempty"`
@@ -1375,6 +1387,7 @@ func toPayload(d notes.Document) Payload {
 		Wantlist:   d.Meta.Wantlist,
 		Cover:      d.Meta.Cover,
 		Icon:       d.Meta.Icon,
+		Color:      d.Meta.Color,
 		Collection: d.Meta.Collection,
 		Fields:     d.Meta.Fields,
 		Pinned:     d.Meta.Pinned,

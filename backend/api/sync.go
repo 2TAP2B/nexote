@@ -92,6 +92,10 @@ type SyncManifest struct {
 	Attachments map[string]int64  `json:"attachments"`
 	Folders     []string          `json:"folders"`
 	Labels      map[string]string `json:"labels"`
+	// Icons are the folder icons. Always sent (an empty object at least):
+	// a manifest without the field comes from a server older than folder
+	// icons, and the engine then leaves icons out of the merge.
+	Icons map[string]string `json:"icons"`
 	// Bookmarks and Shortcuts are the user's lists in this store (their
 	// files are named after the user id, which differs per side).
 	Bookmarks []string `json:"bookmarks"`
@@ -181,12 +185,15 @@ type SyncDevice struct {
 	LastSyncAt time.Time `json:"lastSyncAt,omitzero"`
 }
 
-// SyncFolderChange creates folders, removes empty ones (a folder still
-// holding files stays) and sets folder labels ("" clears one).
+// SyncFolderChange creates folders, removes empty ones and sets folder
+// labels and icons ("" clears one).
 type SyncFolderChange struct {
 	Create []string          `json:"create,omitempty"`
 	Remove []string          `json:"remove,omitempty"`
 	Labels map[string]string `json:"labels,omitempty"`
+	// Icons is never sent to a server whose manifest had none: an older
+	// server refuses unknown fields.
+	Icons map[string]string `json:"icons,omitempty"`
 }
 
 // SyncLists replaces the user's bookmarks and/or shortcuts of a store; nil
@@ -762,6 +769,7 @@ func (h *Handler) SyncManifest(userID, scope string) (SyncManifest, error) {
 		return SyncManifest{}, err
 	}
 	m.Labels = store.FolderLabels()
+	m.Icons = store.FolderIcons()
 	if m.Bookmarks, err = notes.NewBookmarks(store.Dir, userID).List(); err != nil {
 		return SyncManifest{}, err
 	}
@@ -901,6 +909,11 @@ func (h *Handler) SyncChangeFolders(userID, deviceID, scope string, change SyncF
 	}
 	for p, color := range change.Labels {
 		if err := store.LabelFolder(p, color); err != nil {
+			return err
+		}
+	}
+	for p, icon := range change.Icons {
+		if err := store.IconFolder(p, icon); err != nil {
 			return err
 		}
 	}

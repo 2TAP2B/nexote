@@ -1,10 +1,12 @@
 package notes
 
-// Finder-style folder "labels": a per-vault registry of folder path → color
-// name, persisted as folders.json in the vault root. The colored dot is
-// rendered by the frontend next to the folder name; the file lives outside
-// the note stores (never treated as a note), and Rename/DeleteFolder keep
-// the keys in sync with the folder tree.
+// Per-vault folder decorations keyed by folder path: Finder-style color
+// labels in folders.json and icons (lucide names) in folder-icons.json, both
+// in the vault root. The frontend draws them next to the folder name; the
+// files live outside the note stores (never treated as notes or
+// attachments), and Rename/DeleteFolder keep the keys in sync with the
+// folder tree. Two files, not one with richer values, so older apps and
+// servers keep reading folders.json as path → color.
 
 import (
 	"encoding/json"
@@ -15,38 +17,52 @@ import (
 	"sync"
 )
 
-type folderLabels map[string]string
+// folderMap is one of the decoration files: folder path → value.
+type folderMap string
 
-func (s *Store) folderLabelsPath() string {
-	return filepath.Join(s.Dir, "folders.json")
-}
+const (
+	folderLabelsFile folderMap = "folders.json"
+	folderIconsFile  folderMap = "folder-icons.json"
+)
 
+// folderMaps are every decoration file renames and deletes must rekey.
+var folderMaps = []folderMap{folderLabelsFile, folderIconsFile}
+
+// folderLabelsMu serializes the decoration files' read-modify-write cycles.
 var folderLabelsMu sync.Mutex
 
-func (s *Store) readFolderLabels() folderLabels {
-	data, err := os.ReadFile(s.folderLabelsPath())
+func (s *Store) readFolderMap(f folderMap) map[string]string {
+	data, err := os.ReadFile(filepath.Join(s.Dir, string(f)))
 	if err != nil {
-		return folderLabels{}
+		return map[string]string{}
 	}
-	var labels folderLabels
-	_ = json.Unmarshal(data, &labels)
-	return labels
+	var m map[string]string
+	if json.Unmarshal(data, &m) != nil || m == nil {
+		return map[string]string{}
+	}
+	return m
 }
 
-func (s *Store) writeFolderLabels(labels folderLabels) error {
-	if labels == nil {
-		labels = folderLabels{}
+func (s *Store) writeFolderMap(f folderMap, m map[string]string) error {
+	if m == nil {
+		m = map[string]string{}
 	}
-	data, err := json.MarshalIndent(labels, "", "  ")
+	data, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(s.folderLabelsPath(), data, 0o644)
+	return os.WriteFile(filepath.Join(s.Dir, string(f)), data, 0o644)
 }
 
-// LabelFolder stores (or clears, with an empty color) the Finder-style
-// label color of a folder, keying the real on-disk path.
-func (s *Store) LabelFolder(p, color string) error {
+// readFolderLabels is the label colors (folders.json).
+func (s *Store) readFolderLabels() map[string]string { return s.readFolderMap(folderLabelsFile) }
+
+// readFolderIcons is the folder icons (folder-icons.json).
+func (s *Store) readFolderIcons() map[string]string { return s.readFolderMap(folderIconsFile) }
+
+// setFolderValue stores (or clears, with an empty value) one folder's entry
+// in a decoration file, keying the real on-disk path.
+func (s *Store) setFolderValue(f folderMap, p, value string) error {
 	folderLabelsMu.Lock()
 	defer folderLabelsMu.Unlock()
 	s.writeMu.Lock()
@@ -56,54 +72,73 @@ func (s *Store) LabelFolder(p, color string) error {
 	if p == "" {
 		return fmt.Errorf("folder path cannot be empty")
 	}
-	labels := s.readFolderLabels()
-	if color == "" {
-		delete(labels, p)
+	m := s.readFolderMap(f)
+	if value == "" {
+		if _, ok := m[p]; !ok {
+			return nil
+		}
+		delete(m, p)
 	} else {
-		labels[p] = color
+		m[p] = value
 	}
-	return s.writeFolderLabels(labels)
+	return s.writeFolderMap(f, m)
 }
 
-// renameFolderLabels rekeys label entries from oldRel to newRel (including
-// everything below the renamed folder).
+// LabelFolder stores (or clears, with an empty color) the Finder-style
+// label color of a folder.
+func (s *Store) LabelFolder(p, color string) error {
+	return s.setFolderValue(folderLabelsFile, p, color)
+}
+
+// IconFolder stores (or clears, with an empty name) the icon of a folder.
+func (s *Store) IconFolder(p, icon string) error {
+	return s.setFolderValue(folderIconsFile, p, icon)
+}
+
+// renameFolderLabels rekeys every decoration from oldRel to newRel
+// (including everything below the renamed folder).
 func (s *Store) renameFolderLabels(oldRel, newRel string) {
 	folderLabelsMu.Lock()
 	defer folderLabelsMu.Unlock()
 
-	labels := s.readFolderLabels()
-	if len(labels) == 0 {
-		return
-	}
-	next := folderLabels{}
-	for path, color := range labels {
-		switch {
-		case path == oldRel:
-			next[newRel] = color
-		case strings.HasPrefix(path, oldRel+"/"):
-			next[newRel+path[len(oldRel):]] = color
-		default:
-			next[path] = color
+	for _, f := range folderMaps {
+		m := s.readFolderMap(f)
+		if len(m) == 0 {
+			continue
 		}
+		next := map[string]string{}
+		for path, v := range m {
+			switch {
+			case path == oldRel:
+				next[newRel] = v
+			case strings.HasPrefix(path, oldRel+"/"):
+				next[newRel+path[len(oldRel):]] = v
+			default:
+				next[path] = v
+			}
+		}
+		_ = s.writeFolderMap(f, next)
 	}
-	_ = s.writeFolderLabels(next)
 }
 
-// deleteFolderLabels drops label entries for the folder (and its children).
+// deleteFolderLabels drops every decoration of the folder (and its
+// children).
 func (s *Store) deleteFolderLabels(prefix string) {
 	folderLabelsMu.Lock()
 	defer folderLabelsMu.Unlock()
 
-	labels := s.readFolderLabels()
-	if len(labels) == 0 {
-		return
-	}
-	next := folderLabels{}
-	for path, color := range labels {
-		if path == prefix || strings.HasPrefix(path, prefix+"/") {
+	for _, f := range folderMaps {
+		m := s.readFolderMap(f)
+		if len(m) == 0 {
 			continue
 		}
-		next[path] = color
+		next := map[string]string{}
+		for path, v := range m {
+			if path == prefix || strings.HasPrefix(path, prefix+"/") {
+				continue
+			}
+			next[path] = v
+		}
+		_ = s.writeFolderMap(f, next)
 	}
-	_ = s.writeFolderLabels(next)
 }

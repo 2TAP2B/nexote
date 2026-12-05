@@ -41,6 +41,8 @@ type Meta struct {
 	Wantlist  *bool             `yaml:"wantlist,omitempty"`
 	Cover      string            `yaml:"cover,omitempty"`
 	Icon       string            `yaml:"icon,omitempty"`
+	// Color is a label color for the note tree ("red", "blue", …).
+	Color      string            `yaml:"color,omitempty"`
 	Collection string            `yaml:"collection,omitempty"`
 	Fields    map[string]string `yaml:"fields,omitempty"`
 	// Pinned, Priority (1 highest … 5) and Status ("done") organise

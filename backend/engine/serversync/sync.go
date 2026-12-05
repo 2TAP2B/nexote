@@ -1487,10 +1487,11 @@ func (s *scopeRun) copyAttachment(from, to side, p string) error {
 }
 
 // folders: union; a folder goes only when the other side still has it as
-// in the base, and only while it's empty. Labels per folder, the server's
-// when both changed. The base changes only if both sides took the change.
-// In a viewer's space the server's folders and labels win; the device's own
-// folders stay put.
+// in the base, and only while it's empty. Labels and icons per folder, the
+// server's when both changed. The base changes only if both sides took the
+// change. In a viewer's space the server's folders, labels and icons win;
+// the device's own folders stay put. Icons sync only with a server that
+// reports them (an older one would refuse the field).
 func (s *scopeRun) folders() error {
 	lf, rf := set(s.lm.Folders), set(s.rm.Folders)
 	var toLocal, toRemote api.SyncFolderChange
@@ -1512,38 +1513,21 @@ func (s *scopeRun) folders() error {
 			toRemote.Remove = append(toRemote.Remove, p)
 		}
 	}
-	labels := map[string]string{}
-	for _, p := range orderedIDs(sortedKeys(s.rm.Labels), sortedKeys(s.lm.Labels), sortedKeys(s.b.Labels)) {
-		b, bok := s.b.Labels[p]
-		v := pick(s.lm.Labels[p], s.rm.Labels[p], b, bok || s.b.Synced)
-		if s.readOnly {
-			v = s.rm.Labels[p]
-		}
-		if v != s.lm.Labels[p] {
-			if toLocal.Labels == nil {
-				toLocal.Labels = map[string]string{}
-			}
-			toLocal.Labels[p] = v
-		}
-		if v != s.rm.Labels[p] {
-			if toRemote.Labels == nil {
-				toRemote.Labels = map[string]string{}
-			}
-			toRemote.Labels[p] = v
-		}
-		if v != "" {
-			labels[p] = v
-		}
+	var labels map[string]string
+	labels, toLocal.Labels, toRemote.Labels = s.mergeFolderMap(s.lm.Labels, s.rm.Labels, s.b.Labels)
+	icons := s.b.Icons
+	if s.rm.Icons != nil {
+		icons, toLocal.Icons, toRemote.Icons = s.mergeFolderMap(s.lm.Icons, s.rm.Icons, s.b.Icons)
 	}
 	done := true
-	if len(toLocal.Create)+len(toLocal.Remove)+len(toLocal.Labels) > 0 {
+	if len(toLocal.Create)+len(toLocal.Remove)+len(toLocal.Labels)+len(toLocal.Icons) > 0 {
 		ok, err := s.ok("folders", s.local.ChangeFolders(s.ctx, s.scope, toLocal))
 		if err != nil {
 			return err
 		}
 		done = done && ok
 	}
-	if len(toRemote.Create)+len(toRemote.Remove)+len(toRemote.Labels) > 0 {
+	if len(toRemote.Create)+len(toRemote.Remove)+len(toRemote.Labels)+len(toRemote.Icons) > 0 {
 		ok, err := s.ok("folders", s.remote.ChangeFolders(s.ctx, s.scope, toRemote))
 		if err != nil {
 			return err
@@ -1553,8 +1537,40 @@ func (s *scopeRun) folders() error {
 	if done {
 		s.b.Folders = next
 		s.b.Labels = labels
+		s.b.Icons = icons
 	}
 	return nil
+}
+
+// mergeFolderMap is the three-way rule for a folder → value map (labels,
+// icons): per folder, the side that changed it since the base, the
+// server's when both did, the server's in a viewer's space. Returns the
+// merged map and what each side must set ("" clears).
+func (s *scopeRun) mergeFolderMap(local, remote, base map[string]string) (merged, toLocal, toRemote map[string]string) {
+	merged = map[string]string{}
+	for _, p := range orderedIDs(sortedKeys(remote), sortedKeys(local), sortedKeys(base)) {
+		b, bok := base[p]
+		v := pick(local[p], remote[p], b, bok || s.b.Synced)
+		if s.readOnly {
+			v = remote[p]
+		}
+		if v != local[p] {
+			if toLocal == nil {
+				toLocal = map[string]string{}
+			}
+			toLocal[p] = v
+		}
+		if v != remote[p] {
+			if toRemote == nil {
+				toRemote = map[string]string{}
+			}
+			toRemote[p] = v
+		}
+		if v != "" {
+			merged[p] = v
+		}
+	}
+	return merged, toLocal, toRemote
 }
 
 func set(items []string) map[string]bool {

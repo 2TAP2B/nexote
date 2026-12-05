@@ -1180,6 +1180,7 @@ func TestCollectionsPrefsFoldersLabelsAndBookmarks(t *testing.T) {
 	w.phone.call("POST", "/api/vaults/"+v+"/folders", map[string]string{"path": "Empty/Inner"}, nil)
 	w.server.call("POST", "/api/vaults/"+v+"/folders", map[string]string{"path": "Archive"}, nil)
 	w.server.call("PUT", "/api/vaults/"+v+"/folders/label", map[string]string{"path": "Archive", "color": "red"}, nil)
+	w.server.call("PUT", "/api/vaults/"+v+"/folders/label", map[string]string{"path": "Archive", "icon": "Book"}, nil)
 	id := w.phone.createNote(v, "Keep", "", "k\n")
 	w.phone.call("POST", "/api/vaults/"+v+"/bookmarks", map[string]string{"id": id}, nil)
 	w.sync()
@@ -1194,8 +1195,16 @@ func TestCollectionsPrefsFoldersLabelsAndBookmarks(t *testing.T) {
 	if m := w.server.manifest(v); !strings.Contains(js(m.Folders), "Empty/Inner") || !slicesContain(m.Bookmarks, id) {
 		t.Errorf("server's folders %v / bookmarks %v", m.Folders, m.Bookmarks)
 	}
-	if m := w.phone.manifest(v); m.Labels["Archive"] != "red" || !slicesContain(m.Folders, "Archive") {
-		t.Errorf("phone's labels %v / folders %v", m.Labels, m.Folders)
+	if m := w.phone.manifest(v); m.Labels["Archive"] != "red" || m.Icons["Archive"] != "Book" || !slicesContain(m.Folders, "Archive") {
+		t.Errorf("phone's labels %v / icons %v / folders %v", m.Labels, m.Icons, m.Folders)
+	}
+	w.expectInSync()
+
+	// An icon changed on the phone reaches the server; the label stays.
+	w.phone.call("PUT", "/api/vaults/"+v+"/folders/label", map[string]string{"path": "Archive", "icon": "Star"}, nil)
+	w.sync()
+	if m := w.server.manifest(v); m.Icons["Archive"] != "Star" || m.Labels["Archive"] != "red" {
+		t.Errorf("server's icons %v / labels %v", m.Icons, m.Labels)
 	}
 	w.expectInSync()
 

@@ -51,8 +51,9 @@ import { InputSheet } from "./mobile/InputSheet";
 import { MobileActionSheet, type SheetAction } from "./mobile/MobileActionSheet";
 import { NotebookSheet } from "./mobile/NotebookPicker";
 import { notebookKey } from "@/lib/notebooks";
-import { getIcon, ICON_OPTIONS } from "@/lib/icons";
-import { api, FOLDER_LABEL_COLORS, FOLDER_LABEL_HEX, isCollectionsVault, type FolderMeta, type ImageMeta, type NoteMeta, type TaskItem, type VaultMeta } from "@/lib/api";
+import { getIcon, type IconComponent } from "@/lib/icons";
+import { api, FOLDER_LABEL_HEX, isCollectionsVault, type FolderMeta, type ImageMeta, type NoteMeta, type TaskItem, type VaultMeta } from "@/lib/api";
+import { IconGrid, placePopover } from "./IconGrid";
 import CollectionsList from "./collections/CollectionsList";
 import { useCollections } from "./collections/useCollections";
 import { makeSnippet } from "@/lib/note-utils";
@@ -70,16 +71,13 @@ function getNoteIcon(iconName?: string) {
   return getIcon(iconName, FileText);
 }
 
-// Keep a fixed popover inside the viewport: the icon grid is ~336px wide,
-// so anchor it to the right edge when the click was near it. `h` reserves
-// scroll room for the max-height clamping.
-function clampPopLeft(x: number, w = 344): number {
-  if (typeof window === "undefined") return x;
-  return Math.max(8, Math.min(x, window.innerWidth - w));
-}
-function clampPopTop(y: number, h: number): number {
-  if (typeof window === "undefined") return y;
-  return Math.max(8, Math.min(y, Math.max(8, window.innerHeight - h)));
+/** A note's icon name and label color ("red", …) for its tree row. */
+type NoteDecor = { icon?: string; color?: string };
+
+/** The color a row's icon is drawn in: its label color, else the accent
+ *  for the open note, else muted. */
+function rowIconColor(label: string | undefined, active = false): string {
+  return (label && FOLDER_LABEL_HEX[label]) || (active ? "var(--primary)" : "var(--muted-foreground)");
 }
 
 import ContextMenu, { type MenuItem } from "./ContextMenu";
@@ -104,6 +102,7 @@ type TreeNode = {
   children: Map<string, TreeNode>;
   notes: TreeNote[];
   label?: string;
+  icon?: string;
 };
 
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true });
@@ -144,7 +143,7 @@ const isCoarsePointer =
 
 function buildTree(
   notes: { id: string; title: string; path: string; updatedAt?: string; createdAt?: string; snippet?: string; tags?: string[] }[],
-  folders: { path: string; name: string; label?: string }[],
+  folders: { path: string; name: string; label?: string; icon?: string }[],
 ): TreeNode {
   const root = emptyTree();
   for (const f of folders) {
@@ -159,6 +158,7 @@ function buildTree(
         node.children.set(seg, child);
       }
       if (f.label) child.label = f.label;
+      if (f.icon) child.icon = f.icon;
       node = child;
     }
   }
@@ -248,6 +248,7 @@ export default function FileTree({
     moveNoteToVault,
     createFolder,
     setFolderLabel,
+    setFolderIcon,
     removeFolder,
     moveNote,
     remove,
@@ -258,6 +259,7 @@ export default function FileTree({
     toggleBookmark,
     toggleShortcut,
     setNoteIcon,
+    setNoteColor,
     vaults,
     activeVault,
     allVaultData,
@@ -574,24 +576,19 @@ export default function FileTree({
   // a destination folder (in any vault) or another vault entirely.
   const [moveTo, setMoveTo] = useState<{ noteId: string } | null>(null);
 
-  // Vault icon picker state
-  const [vaultIconPicker, setVaultIconPicker] = useState<{
-    vaultId: string;
-    x: number;
-    y: number;
-  } | null>(null);
-  const vaultIconPickerRef = useRef<HTMLDivElement>(null);
-
-  // Note icon picker state, opened from note context menus via a window
-  // event so every note row variant can reach it without new props.
-  const [noteIconPicker, setNoteIconPicker] = useState<{
-    noteId: string;
-    x: number;
-    y: number;
-  } | null>(null);
-  const noteIconPickerRef = useRef<HTMLDivElement>(null);
-  useAndroidBack(() => setVaultIconPicker(null), vaultIconPicker !== null);
-  useAndroidBack(() => setNoteIconPicker(null), noteIconPicker !== null);
+  // The icon (and color) picker for a vault, note or folder. Notes open it
+  // through a window event, so every note row variant reaches it without
+  // new props. `color` is the color picked while it's open (the tree
+  // catches up after the refetch).
+  const [picker, setPicker] = useState<
+    (
+      | { kind: "vault"; vaultId: string }
+      | { kind: "note"; noteId: string }
+      | { kind: "folder"; vaultId: string; path: string }
+    ) & { x: number; y: number; color?: string } | null
+  >(null);
+  const pickerRef = useRef<HTMLDivElement>(null);
+  useAndroidBack(() => setPicker(null), picker !== null);
 
   // Inline rename state.
   const [renaming, setRenaming] = useState<{
@@ -798,9 +795,6 @@ export default function FileTree({
     setVaultExpandedMap(Object.fromEntries(vaults.map((v) => [v.id, open])));
   }, [allExpanded, sidebarFolderKeys, vaults]);
 
-  // Vault icon options for the picker
-  const vaultIconOptions = ICON_OPTIONS;
-
   const openFolderDialog = useCallback((parentPath?: string) => {
     setFolderDialog({ open: true, parentPath });
   }, []);
@@ -844,10 +838,7 @@ export default function FileTree({
                 {
                   label: "Pick icon",
                   icon: <Settings2 size={14} />,
-                  onClick: () => {
-                    setNoteIconPicker(null);
-                    setVaultIconPicker({ vaultId, x: e.clientX, y: e.clientY });
-                  },
+                  onClick: () => setPicker({ kind: "vault", vaultId, x: e.clientX, y: e.clientY }),
                 },
               ]
             : []),
@@ -858,21 +849,16 @@ export default function FileTree({
     [create, openFolderDialog, canEditVault, canChangeVaults],
   );
 
-  // Close icon picker on outside mousedown (not click — the opening
-  // click has already fired by the time the popover renders, so a
-  // "click" listener would close it immediately).
+  // Close the picker on outside mousedown (not click — the opening click
+  // has already fired by the time the popover renders, so a "click"
+  // listener would close it immediately) and on Escape.
   useEffect(() => {
-    if (!vaultIconPicker) return;
+    if (!picker) return;
     const onDown = (e: MouseEvent) => {
-      if (
-        vaultIconPickerRef.current &&
-        !vaultIconPickerRef.current.contains(e.target as Node)
-      ) {
-        setVaultIconPicker(null);
-      }
+      if (pickerRef.current && !pickerRef.current.contains(e.target as Node)) setPicker(null);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setVaultIconPicker(null);
+      if (e.key === "Escape") setPicker(null);
     };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
@@ -880,54 +866,31 @@ export default function FileTree({
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [vaultIconPicker]);
-
-  // Same dismiss behavior for the note icon picker, plus the event that
-  // opens it from note context menus.
-  useEffect(() => {
-    if (!noteIconPicker) return;
-    const onDown = (e: MouseEvent) => {
-      if (
-        noteIconPickerRef.current &&
-        !noteIconPickerRef.current.contains(e.target as Node)
-      ) {
-        setNoteIconPicker(null);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setNoteIconPicker(null);
-    };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [noteIconPicker]);
+  }, [picker]);
 
   const onNoteIconPickerEvent = useCallback((e: Event) => {
     const detail = (e as CustomEvent).detail as
       | { noteId?: string; x?: number; y?: number }
       | undefined;
     if (!detail?.noteId) return;
-    setVaultIconPicker(null);
-    setNoteIconPicker({ noteId: detail.noteId, x: detail.x ?? 0, y: detail.y ?? 0 });
+    setPicker({ kind: "note", noteId: detail.noteId, x: detail.x ?? 0, y: detail.y ?? 0 });
   }, []);
   useEffect(() => {
     window.addEventListener("nexote:note-icon-picker", onNoteIconPickerEvent);
     return () => window.removeEventListener("nexote:note-icon-picker", onNoteIconPickerEvent);
   }, [onNoteIconPickerEvent]);
 
-  // Icon per note id for rows: vault notes (all vaults) plus journal notes.
-  const noteIconMap = useMemo(() => {
-    const map: Record<string, string | undefined> = {};
+  // Icon and label color per note id for rows: vault notes (all vaults)
+  // plus journal notes.
+  const noteDecorMap = useMemo(() => {
+    const map: Record<string, NoteDecor> = {};
     for (const v of vaults) {
-      for (const n of allVaultData[v.id]?.notes ?? []) map[n.id] = n.icon;
+      for (const n of allVaultData[v.id]?.notes ?? []) map[n.id] = { icon: n.icon, color: n.color };
     }
-    for (const n of journalNotes) map[n.id] = n.icon;
+    for (const n of journalNotes) map[n.id] = { icon: n.icon, color: n.color };
     return map;
   }, [vaults, allVaultData, journalNotes]);
-  const noteIcon = useCallback((id: string) => noteIconMap[id], [noteIconMap]);
+  const noteDecor = useCallback((id: string) => noteDecorMap[id], [noteDecorMap]);
 
   // Also reached via the hidden buttons from shortcuts, the palette and the
   // mobile sidebar, so this is where viewers are stopped.
@@ -1389,9 +1352,7 @@ export default function FileTree({
                         onMoveNote={handleMoveNote}
                         onMoveTo={handleMoveTo}
                         onDeleteFolder={(path) => requestFolderDelete(vault.id, path, () => handleDeleteFolder(path))}
-                        setFolderLabel={(path, color) =>
-                          setFolderLabel(vault.id, path, color)
-                        }
+                        onDecorateFolder={(path, x, y) => setPicker({ kind: "folder", vaultId: vault.id, path, x, y })}
                         onNewNoteInFolder={(path) => void create({ vaultId: vault.id, path })}
                         onNewFolderInFolder={(path) => openFolderDialog(path)}
                         onRemoveTag={(id, tag) => void removeTagFromNote(vault.id, id, tag)}
@@ -1400,7 +1361,7 @@ export default function FileTree({
                           const n = data?.notes.find((nn) => nn.id === id);
                           return n?.tags ?? [];
                         }}
-                        noteIcon={noteIcon}
+                        noteDecor={noteDecor}
                       />
                     ) : (
                       <TreeChildren
@@ -1457,16 +1418,14 @@ export default function FileTree({
                           switchVault(vault.id);
                           openFolderDialog(path);
                         }}
-                        setFolderLabel={(path, color) =>
-                          setFolderLabel(vault.id, path, color)
-                        }
+                        onDecorateFolder={(path, x, y) => setPicker({ kind: "folder", vaultId: vault.id, path, x, y })}
                         onRemoveTag={(id, tag) => void removeTagFromNote(vault.id, id, tag)}
                         noteTags={(id) => {
                           const data = allVaultData[vault.id];
                           const n = data?.notes.find((nn) => nn.id === id);
                           return n?.tags ?? [];
                         }}
-                        noteIcon={noteIcon}
+                        noteDecor={noteDecor}
                       />
                     )}
                   </CollapsibleSection>
@@ -1595,84 +1554,81 @@ export default function FileTree({
           <ContextMenu x={ctxMenu.x} y={ctxMenu.y} items={ctxMenu.items} onClose={() => setCtxMenu(null)} />
         ))}
 
-      {/* Vault icon picker popover — portaled to <body> so it is not
-          clipped by the transformed mobile sidebar drawer, and clamped to
-          the viewport so it never runs off screen. */}
-      {vaultIconPicker && (
-        createPortal(
-          <div
-            ref={vaultIconPickerRef}
-            className="fixed z-[100] w-[336px] max-w-[calc(100vw-16px)] max-h-[70vh] overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--background)] p-2 shadow-lg"
-            style={{ left: clampPopLeft(vaultIconPicker.x), top: clampPopTop(vaultIconPicker.y, 420) }}
-          >
-            <div className="mb-1 px-2 text-xs font-medium" style={{ color: "var(--muted-foreground)" }}>
-              Pick vault icon
-            </div>
-            <div className="grid grid-cols-8 gap-1">
-              {vaultIconOptions.map(({ name, icon: Icon }) => (
-                <button
-                  key={name}
-                  type="button"
-                  className="flex h-9 w-9 items-center justify-center rounded hover:bg-white/10"
-                  title={name}
-                  onClick={() => {
-                    setVaultIcon(vaultIconPicker.vaultId, name);
-                    setVaultIconPicker(null);
-                  }}
-                >
-                  <Icon className="h-4 w-4" style={{ color: "var(--foreground)" }} />
-                </button>
-              ))}
-            </div>
-          </div>,
-          document.body,
-        )
-      )}
-
-      {/* Note icon picker popover — opened from note context menus via a
-          "nexote:note-icon-picker" event so rows can stay prop-light.
-          Portaled + clamped like the vault picker (mobile drawer safety). */}
-      {noteIconPicker && (
-        createPortal(
-          <div
-            ref={noteIconPickerRef}
-            className="fixed z-[100] w-[336px] max-w-[calc(100vw-16px)] max-h-[70vh] overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--background)] p-2 shadow-lg"
-            style={{ left: clampPopLeft(noteIconPicker.x), top: clampPopTop(noteIconPicker.y, 480) }}
-          >
-            <div className="mb-1 px-2 text-xs font-medium" style={{ color: "var(--muted-foreground)" }}>
-              Pick note icon
-            </div>
-            <div className="grid grid-cols-8 gap-1">
-              {ICON_OPTIONS.map(({ name, icon: Icon }) => (
-                <button
-                  key={name}
-                  type="button"
-                  className="flex h-9 w-9 items-center justify-center rounded hover:bg-white/10"
-                  title={name}
-                  onClick={() => {
-                    void setNoteIcon(noteIconPicker.noteId, name);
-                    setNoteIconPicker(null);
-                  }}
-                >
-                  <Icon className="h-4 w-4" style={{ color: "var(--foreground)" }} />
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              className="mt-1 w-full rounded px-2 py-1 text-xs hover:bg-white/10"
-              style={{ color: "var(--muted-foreground)" }}
-              onClick={() => {
-                void setNoteIcon(noteIconPicker.noteId, null);
-                setNoteIconPicker(null);
-              }}
+      {/* Icon (and color) picker — portaled to <body> so it is not clipped
+          by the transformed mobile sidebar drawer, and placed inside the
+          viewport, scrolling within. */}
+      {picker &&
+        (() => {
+          let title = "Pick icon";
+          let icon: string | undefined;
+          let color: string | undefined;
+          let onIcon: (name: string | null) => void;
+          let onColor: ((c: string) => void) | undefined;
+          let clearLabel: string | undefined;
+          if (picker.kind === "vault") {
+            const id = picker.vaultId;
+            title = "Vault icon";
+            icon = vaults.find((v) => v.id === id)?.icon;
+            onIcon = (name) => {
+              if (name) setVaultIcon(id, name);
+              setPicker(null);
+            };
+          } else if (picker.kind === "note") {
+            const id = picker.noteId;
+            title = "Note icon and color";
+            icon = noteDecorMap[id]?.icon;
+            color = picker.color ?? noteDecorMap[id]?.color;
+            clearLabel = "Default icon";
+            onIcon = (name) => {
+              void setNoteIcon(id, name);
+              setPicker(null);
+            };
+            onColor = (c) => {
+              setPicker({ ...picker, color: c });
+              void setNoteColor(id, c || null);
+            };
+          } else {
+            const { vaultId, path } = picker;
+            const folder = allVaultData[vaultId]?.folders.find((f) => f.path === path);
+            title = "Folder icon and color";
+            icon = folder?.icon;
+            color = picker.color ?? folder?.label;
+            clearLabel = "Default icon";
+            onIcon = (name) => {
+              void setFolderIcon(vaultId, path, name ?? "");
+              setPicker(null);
+            };
+            onColor = (c) => {
+              setPicker({ ...picker, color: c });
+              void setFolderLabel(vaultId, path, c);
+            };
+          }
+          const cell = touch ? 40 : 36;
+          const width = 8 * cell + 7 * 4 + 16;
+          const place = placePopover(picker.x, picker.y, picker.y, width);
+          return createPortal(
+            <div
+              ref={pickerRef}
+              role="dialog"
+              aria-label={title}
+              className="fixed z-[100] max-w-[calc(100vw-16px)] overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--background)] p-2 shadow-lg"
+              style={{ left: place.left, top: place.top, maxHeight: place.maxHeight }}
             >
-              No icon
-            </button>
-          </div>,
-          document.body,
-        )
-      )}
+              <div className="mb-1.5 px-0.5 text-xs font-medium" style={{ color: "var(--muted-foreground)" }}>
+                {title}
+              </div>
+              <IconGrid
+                value={icon}
+                color={color}
+                onIcon={onIcon}
+                onColor={onColor}
+                clearLabel={clearLabel}
+                cell={cell}
+              />
+            </div>,
+            document.body,
+          );
+        })()}
     </div>
   );
 }
@@ -1686,8 +1642,6 @@ type TreeChildProps = {
   setTreeSelectedNav?: (nav: string | null) => void;
   onOpen: (id: string) => void;
   onDelete: (id: string) => void;
-  /** Bound per vault: label a folder path with one of the 6 Finder colors ("" clears). */
-  setFolderLabel?: (path: string, color: string) => Promise<void>;
   onCopy: (id: string) => void;
   onBookmark: (id: string) => void;
   bookmarks: Set<string>;
@@ -1715,9 +1669,11 @@ type TreeChildProps = {
   onNewFolderInFolder: (path: string) => void;
   onRemoveTag?: (id: string, tag: string) => void;
   noteTags?: (id: string) => string[];
-  /** Per-note icon resolver (id → icon name or undefined). Enables the
-   * "Pick icon" context item and icons in note rows where present. */
-  noteIcon?: (id: string) => string | undefined;
+  /** Per-note icon and color resolver. Enables the "Icon and color…"
+   * context item and draws them in note rows. */
+  noteDecor?: (id: string) => NoteDecor | undefined;
+  /** Opens the folder's icon and color picker at a point. */
+  onDecorateFolder?: (path: string, x: number, y: number) => void;
 };
 
 // Indent per level and where a level's guide line sits (under the parent
@@ -1771,7 +1727,7 @@ function FolderItem(props: TreeChildProps & { node: TreeNode; depth: number }) {
     onNewNoteInFolder,
     onNewFolderInFolder,
     onDeleteFolder,
-    setFolderLabel,
+    onDecorateFolder,
     treeSelectedNav,
     setTreeSelectedNav,
     renaming,
@@ -1821,29 +1777,12 @@ function FolderItem(props: TreeChildProps & { node: TreeNode; depth: number }) {
               icon: <FolderPlus className="h-4 w-4" />,
               onClick: () => onNewFolderInFolder(node.path),
             },
-            ...(setFolderLabel
-              ? [
-                  ...(node.label
-                    ? [{
-                        label: "Clear label",
-                        icon: <Ban className="h-4 w-4 opacity-60" />,
-                        onClick: () =>
-                          void setFolderLabel?.(node.path, "").catch(() => {}),
-                      }]
-                    : []),
-                  ...FOLDER_LABEL_COLORS.map((color) => ({
-                    label: color.charAt(0).toUpperCase() + color.slice(1),
-                    icon: (
-                      <span
-                        aria-hidden
-                        className="inline-block h-3 w-3 rounded-full"
-                        style={{ background: FOLDER_LABEL_HEX[color] }}
-                      />
-                    ),
-                    onClick: () =>
-                      void setFolderLabel?.(node.path, color).catch(() => {}),
-                  })),
-                ]
+            ...(onDecorateFolder
+              ? [{
+                  label: "Icon and color…",
+                  icon: <Palette className="h-4 w-4" />,
+                  onClick: () => onDecorateFolder(node.path, e.clientX, e.clientY),
+                }]
               : []),
             { label: "", onClick: () => {}, separator: true },
             {
@@ -1886,11 +1825,12 @@ function FolderItem(props: TreeChildProps & { node: TreeNode; depth: number }) {
               ].join(" ")}
               style={{ color: "var(--muted-foreground)" }}
             />
-            {open ? (
-              <FolderOpen className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--muted-foreground)" }} />
-            ) : (
-              <Folder className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--muted-foreground)" }} />
-            )}
+            {(() => {
+              // A custom icon stays the same open or closed; the default
+              // one opens. The label color tints it.
+              const FolderIcon = node.icon ? getIcon(node.icon, Folder) : open ? FolderOpen : Folder;
+              return <FolderIcon className="h-3.5 w-3.5 shrink-0" style={{ color: rowIconColor(node.label) }} />;
+            })()}
             {isFolderRenaming ? (
               <input
                 autoFocus
@@ -1912,16 +1852,7 @@ function FolderItem(props: TreeChildProps & { node: TreeNode; depth: number }) {
                 style={{ color: "var(--foreground)", background: "var(--background)" }}
               />
             ) : (
-              <span className="flex min-w-0 flex-1 items-center gap-1.5">
-                <span className="truncate" style={{ fontSize: touch ? 15 : 13, fontWeight: 500, color: "var(--foreground)" }}>{node.name}</span>
-                {node.label && FOLDER_LABEL_HEX[node.label] && (
-                  <span
-                    aria-hidden
-                    className="h-2 w-2 shrink-0 rounded-full"
-                    style={{ background: FOLDER_LABEL_HEX[node.label] }}
-                  />
-                )}
-              </span>
+              <span className="truncate" style={{ fontSize: touch ? 15 : 13, fontWeight: 500, color: "var(--foreground)" }}>{node.name}</span>
             )}
           </button>
           {/* Notes inside (subfolders included), then "+" for a new note right
@@ -1976,7 +1907,7 @@ function NoteItem(
     depth,
     active,
     noteParentPath,
-    noteIcon,
+    noteDecor,
     treeSelectedNav,
     setTreeSelectedNav,
     onOpen,
@@ -2063,9 +1994,9 @@ function NoteItem(
               icon: <Bookmark className="h-4 w-4" />,
               onClick: () => onBookmark(note.id),
             },
-            ...(noteIcon && canEdit
+            ...(noteDecor && canEdit
               ? [{
-                  label: "Pick icon",
+                  label: "Icon and color…",
                   icon: <Palette className="h-4 w-4" />,
                   onClick: () =>
                     window.dispatchEvent(
@@ -2109,11 +2040,12 @@ function NoteItem(
         }}
       >
         {(() => {
-          const NoteIcon = noteIcon ? getNoteIcon(noteIcon(note.id)) : FileText;
+          const decor = noteDecor?.(note.id);
+          const NoteIcon = getNoteIcon(decor?.icon);
           return (
             <NoteIcon
-              className={active ? "h-3.5 w-3.5 shrink-0 text-primary" : "h-3.5 w-3.5 shrink-0"}
-              style={{ ...(active ? {} : { color: "var(--muted-foreground)" }), ...(cards ? { marginTop: touch ? 4 : 2 } : {}) }}
+              className="h-3.5 w-3.5 shrink-0"
+              style={{ color: rowIconColor(decor?.color, active), ...(cards ? { marginTop: touch ? 4 : 2 } : {}) }}
             />
           );
         })()}
@@ -2355,7 +2287,7 @@ function DetailedNoteList({
   bookmarks,
   shortcuts,
 }: {
-  notes: { id: string; title: string; updatedAt: string; snippet?: string; icon?: string }[];
+  notes: { id: string; title: string; updatedAt: string; snippet?: string; icon?: string; color?: string }[];
   notesById: Record<string, { body?: string }>;
   activeId: string | null;
   activeSource: string | null;
@@ -2449,7 +2381,7 @@ function DetailedNoteList({
                                 },
                                 ...personal,
                                 {
-                                  label: "Pick icon",
+                                  label: "Icon and color…",
                                   icon: <Palette className="h-4 w-4" />,
                                   onClick: () =>
                                     window.dispatchEvent(
@@ -2486,8 +2418,8 @@ function DetailedNoteList({
                           const NoteRowIcon = getNoteIcon(n.icon);
                           return (
                             <NoteRowIcon
-                              className={active ? "h-3.5 w-3.5 shrink-0 text-primary" : "h-3.5 w-3.5 shrink-0"}
-                              style={active ? undefined : { color: "var(--muted-foreground)" }}
+                              className="h-3.5 w-3.5 shrink-0"
+                              style={{ color: rowIconColor(n.color, active) }}
                             />
                           );
                         })()}
@@ -2833,14 +2765,14 @@ function TagsView({
 
   const matchingNotes = useMemo(() => {
     if (!selectedTag) return [];
-    const result: { vaultId: string; vaultName: string; id: string; title: string; updatedAt: string; snippet?: string; icon?: string }[] = [];
+    const result: { vaultId: string; vaultName: string; id: string; title: string; updatedAt: string; snippet?: string; icon?: string; color?: string }[] = [];
     for (const v of vaults) {
       const data = allVaultData[v.id];
       if (!data) continue;
       for (const n of data.notes) {
         // Thread notes kept in a vault are listed with the threads below.
         if (n.tags?.includes(selectedTag) && !isThreadMeta(n)) {
-          result.push({ vaultId: v.id, vaultName: v.name, id: n.id, title: n.title, updatedAt: n.updatedAt, snippet: n.snippet, icon: n.icon });
+          result.push({ vaultId: v.id, vaultName: v.name, id: n.id, title: n.title, updatedAt: n.updatedAt, snippet: n.snippet, icon: n.icon, color: n.color });
         }
       }
     }
@@ -2910,8 +2842,8 @@ function TagsView({
                       const TagRowIcon = getNoteIcon(n.icon);
                       return (
                         <TagRowIcon
-                          className={active ? "h-3.5 w-3.5 shrink-0 text-primary" : "h-3.5 w-3.5 shrink-0"}
-                          style={active ? undefined : { color: "var(--muted-foreground)" }}
+                          className="h-3.5 w-3.5 shrink-0"
+                          style={{ color: rowIconColor(n.color, active) }}
                         />
                       );
                     })()}

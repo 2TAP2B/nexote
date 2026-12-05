@@ -200,6 +200,8 @@ type NotesContextValue = {
   createFolder: (path: string) => Promise<void>;
   removeFolder: (path: string) => Promise<void>;
   setFolderLabel: (vaultId: string, path: string, color: string) => Promise<void>;
+  /** "" clears the folder's icon. */
+  setFolderIcon: (vaultId: string, path: string, icon: string) => Promise<void>;
   renameFolder: (oldPath: string, newPath: string) => Promise<void>;
   moveNote: (id: string, path: string) => Promise<void>;
   // Opens-or-creates the journal note for date (local YYYY-MM-DD; default today).
@@ -210,6 +212,8 @@ type NotesContextValue = {
   toggleBookmark: (id: string) => Promise<void>;
   toggleShortcut: (id: string) => Promise<void>;
   setNoteIcon: (id: string, icon: string | null) => Promise<void>;
+  /** A label color for the note's tree row; null clears it. */
+  setNoteColor: (id: string, color: string | null) => Promise<void>;
   forceSave: () => Promise<void>;
   setDraft: (draft: Draft) => void;
   refresh: () => Promise<void>;
@@ -1633,13 +1637,22 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
     async (vaultId: string, path: string, color: string) => {
       try {
         await api.setFolderLabel(vaultId, path, color);
-        await refresh();
+        await refreshVaultTreeRef.current(vaultId);
       } catch (e) {
         setError(e instanceof Error ? e.message : "Failed to label folder");
       }
     },
-    [refresh],
+    [],
   );
+
+  const setFolderIcon = useCallback(async (vaultId: string, path: string, icon: string) => {
+    try {
+      await api.setFolderIcon(vaultId, path, icon);
+      await refreshVaultTreeRef.current(vaultId);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to set the folder icon");
+    }
+  }, []);
 
   const renameFolder = useCallback(
     async (oldPath: string, newPath: string) => {
@@ -2292,36 +2305,43 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
     await save(activeId, draftRef.current);
   }, [save, activeId]);
 
-  // Set (or clear, with null) a note's frontmatter icon. Routes to the
-  // journal store for journal notes, otherwise to the owning vault. The
-  // backend preserves title/body on icon-only updates, so no draft is needed.
-  const setNoteIcon = useCallback(
-    async (id: string, icon: string | null) => {
+  // Set (or clear, with null) a note's frontmatter icon or label color.
+  // Routes to the journal store for journal notes, otherwise to the owning
+  // vault. The backend preserves title/body on meta-only updates, so no
+  // draft is needed.
+  const decorateNote = useCallback(
+    async (id: string, patch: { icon?: string | null; color?: string | null }) => {
+      // What the lists show: absent = none.
+      const shown: { icon?: string; color?: string } = {};
+      if ("icon" in patch) shown.icon = patch.icon ?? undefined;
+      if ("color" in patch) shown.color = patch.color ?? undefined;
+      // The server clears a field with "", not null.
+      const input = Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, v ?? ""]));
       try {
         if (journalIdsRef.current.has(id)) {
-          const doc = await api.journalUpdate(id, { icon });
+          const doc = await api.journalUpdate(id, input);
           setJournalNotes((prev) =>
-            prev.map((n) =>
-              n.id === id ? { ...n, icon: icon ?? undefined, updatedAt: doc.updatedAt } : n,
-            ),
+            prev.map((n) => (n.id === id ? { ...n, ...shown, updatedAt: doc.updatedAt } : n)),
           );
         } else {
           const vaultId = noteVaultMap[id] ?? activeVaultIdRef.current;
           if (!vaultId) return;
-          await api.update(vaultId, id, { icon });
-          await refresh();
+          await api.update(vaultId, id, input);
+          await refreshVaultTreeRef.current(vaultId);
         }
         setNotesById((prev) => {
           const n = prev[id];
           if (!n) return prev;
-          return { ...prev, [id]: { ...n, icon: icon ?? undefined } };
+          return { ...prev, [id]: { ...n, ...shown } };
         });
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Failed to set note icon");
+        setError(e instanceof Error ? e.message : "Failed to change the note");
       }
     },
-    [noteVaultMap, refresh],
+    [noteVaultMap],
   );
+  const setNoteIcon = useCallback((id: string, icon: string | null) => decorateNote(id, { icon }), [decorateNote]);
+  const setNoteColor = useCallback((id: string, color: string | null) => decorateNote(id, { color }), [decorateNote]);
 
   const activeNote =
     activeId && activeId !== DASHBOARD_ID
@@ -2479,6 +2499,7 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
       createFolder,
       removeFolder,
       setFolderLabel,
+      setFolderIcon,
       renameFolder,
       moveNote,
       openDaily,
@@ -2488,6 +2509,7 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
       toggleBookmark,
       toggleShortcut,
       setNoteIcon,
+      setNoteColor,
       forceSave,
       setDraft,
       refresh,
@@ -2560,6 +2582,7 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
       createFolder,
       removeFolder,
       setFolderLabel,
+      setFolderIcon,
       renameFolder,
       moveNote,
       openDaily,
@@ -2569,6 +2592,7 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
       toggleBookmark,
       toggleShortcut,
       setNoteIcon,
+      setNoteColor,
       forceSave,
       setDraft,
       refresh,
