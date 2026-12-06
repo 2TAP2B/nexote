@@ -92,7 +92,7 @@ See also [[Ideas]].
 | `cover` | Cover image of a collection item. |
 | `fields` | Map of a collection item's field values, keyed by field. |
 | `icon` | Optional icon of the note (a name from the icon picker, e.g. `ShoppingCart`). |
-| `color` | Optional label color of the note in the tree: `red`, `orange`, `yellow`, `green`, `blue` or `purple`. |
+| `color` | Optional label color of the note, shown as a dot after its name in the tree: `red`, `orange`, `yellow`, `green`, `blue`, `purple` or `gray`. |
 | `share` | Token of the note's public link while it is shared (see [Sharing](../features/sharing)). |
 | `sharedBy`, `sharedAt` | Who turned the share on (an account id) and when; removed with the share. |
 | `artist`, `year`, `genre`, `wantlist` | Legacy fields of the early record feature (`type: vinyl`). Such notes are converted into items of the Vinyls collection, with the values moved into `fields`. |

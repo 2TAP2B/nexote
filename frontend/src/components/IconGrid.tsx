@@ -27,7 +27,7 @@ export function placePopover(left: number, top: number, bottom: number, width: n
 /**
  * The icon chooser shared by every picker (vaults, notes, folders, settings):
  * a search field, an optional row of label colors, then the icons in groups
- * (one flat list while searching). Icons preview in the chosen color.
+ * (one flat list while searching). The color shows as a dot in the tree.
  */
 export function IconGrid({
   value,
@@ -51,7 +51,6 @@ export function IconGrid({
   cols?: number;
 }) {
   const [query, setQuery] = useState("");
-  const tint = color ? FOLDER_LABEL_HEX[color] : undefined;
 
   const groups = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -132,7 +131,7 @@ export function IconGrid({
                     "flex items-center justify-center rounded-md transition-colors hover:bg-muted" +
                     (selected ? " bg-primary/15" : "")
                   }
-                  style={{ width: cell, height: cell, color: tint ?? (selected ? "var(--primary)" : "var(--foreground)") }}
+                  style={{ width: cell, height: cell, color: selected ? "var(--primary)" : "var(--foreground)" }}
                 >
                   <Icon size={18} />
                 </button>

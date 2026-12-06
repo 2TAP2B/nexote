@@ -179,7 +179,7 @@ The tree follows the open note: opening a note (from search, a link or the dashb
 
 Notes and folders can carry an icon and a color, anywhere in the tree, the vault's top level included. Right-click a note or folder (long press on a phone or tablet) and choose **Icon and color…**:
 
-- the top row sets the color: red, orange, yellow, green, blue or purple, or none; the icon in the tree takes that color;
+- the top row sets the color: red, orange, yellow, green, blue, purple or gray, or none; it shows as a small colored dot after the name in the tree (and in Bookmarks, Recent, Shortcuts and the Tags view);
 - below are about 230 icons in groups (notes and writing, organizing, tasks and time, work and money, home, travel and nature, food, media, tech, …); the search field finds them by name, for example "cart", "plane" or "book";
 - **Default icon** goes back to the normal note or folder icon.
 

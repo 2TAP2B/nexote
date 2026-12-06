@@ -95,6 +95,7 @@ export const FOLDER_LABEL_COLORS = [
   "green",
   "blue",
   "purple",
+  "gray",
 ] as const;
 export type FolderLabelColor = (typeof FOLDER_LABEL_COLORS)[number];
 
@@ -105,6 +106,7 @@ export const FOLDER_LABEL_HEX: Record<string, string> = {
   green: "#28c840",
   blue: "#0a84ff",
   purple: "#a259f7",
+  gray: "#8e8e93",
 };
 
 export type ListResult = {

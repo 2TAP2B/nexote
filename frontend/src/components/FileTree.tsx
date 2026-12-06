@@ -75,10 +75,24 @@ function getNoteIcon(iconName?: string) {
 /** A note's icon name and label color ("red", …) for its tree row. */
 type NoteDecor = { icon?: string; color?: string };
 
-/** The color a row's icon is drawn in: its label color, else the accent
- *  for the open note, else muted. */
-function rowIconColor(label: string | undefined, active = false): string {
-  return (label && FOLDER_LABEL_HEX[label]) || (active ? "var(--primary)" : "var(--muted-foreground)");
+/** The color of a row's icon: the accent for the open note, else muted.
+ *  A label color shows as a dot after the name (`LabelDot`), not here. */
+function rowIconColor(active = false): string {
+  return active ? "var(--primary)" : "var(--muted-foreground)";
+}
+
+/** A label color as a small dot after a note's or folder's name. */
+function LabelDot({ color, touch }: { color?: string; touch?: boolean }) {
+  const hex = color ? FOLDER_LABEL_HEX[color] : undefined;
+  if (!hex) return null;
+  return (
+    <span
+      aria-label={`${color} label`}
+      title={color && color.charAt(0).toUpperCase() + color.slice(1)}
+      className={touch ? "h-2.5 w-2.5 shrink-0 rounded-full" : "h-2 w-2 shrink-0 rounded-full"}
+      style={{ background: hex }}
+    />
+  );
 }
 
 import ContextMenu, { type MenuItem } from "./ContextMenu";
@@ -1831,9 +1845,9 @@ function FolderItem(props: TreeChildProps & { node: TreeNode; depth: number }) {
             />
             {(() => {
               // A custom icon stays the same open or closed; the default
-              // one opens. The label color tints it.
+              // one opens. The label color is a dot after the name.
               const FolderIcon = node.icon ? getIcon(node.icon, Folder) : open ? FolderOpen : Folder;
-              return <FolderIcon className="h-3.5 w-3.5 shrink-0" style={{ color: rowIconColor(node.label) }} />;
+              return <FolderIcon className="h-3.5 w-3.5 shrink-0" style={{ color: rowIconColor() }} />;
             })()}
             {isFolderRenaming ? (
               <input
@@ -1856,7 +1870,10 @@ function FolderItem(props: TreeChildProps & { node: TreeNode; depth: number }) {
                 style={{ color: "var(--foreground)", background: "var(--background)" }}
               />
             ) : (
-              <span className="truncate" style={{ fontSize: touch ? 15 : 13, fontWeight: 500, color: "var(--foreground)" }}>{node.name}</span>
+              <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                <span className="truncate" style={{ fontSize: touch ? 15 : 13, fontWeight: 500, color: "var(--foreground)" }}>{node.name}</span>
+                <LabelDot color={node.label} touch={touch} />
+              </span>
             )}
           </button>
           {/* Notes inside (subfolders included), then "+" for a new note right
@@ -2044,12 +2061,11 @@ function NoteItem(
         }}
       >
         {(() => {
-          const decor = noteDecor?.(note.id);
-          const NoteIcon = getNoteIcon(decor?.icon);
+          const NoteIcon = getNoteIcon(noteDecor?.(note.id)?.icon);
           return (
             <NoteIcon
               className="h-3.5 w-3.5 shrink-0"
-              style={{ color: rowIconColor(decor?.color, active), ...(cards ? { marginTop: touch ? 4 : 2 } : {}) }}
+              style={{ color: rowIconColor(active), ...(cards ? { marginTop: touch ? 4 : 2 } : {}) }}
             />
           );
         })()}
@@ -2097,6 +2113,7 @@ function NoteItem(
               >
                 {note.title || "Untitled"}
               </button>
+              <LabelDot color={noteDecor?.(note.id)?.color} touch={touch} />
               {note.share && (
                 <Globe
                   className={touch ? "h-3.5 w-3.5 shrink-0" : "h-3 w-3 shrink-0"}
@@ -2434,19 +2451,22 @@ function DetailedNoteList({
                           return (
                             <NoteRowIcon
                               className="h-3.5 w-3.5 shrink-0"
-                              style={{ color: rowIconColor(n.color, active) }}
+                              style={{ color: rowIconColor(active) }}
                             />
                           );
                         })()}
-                        <span
-                          className="tree-row-title min-w-0 flex-1 truncate text-left"
-                          style={{
-                            fontSize: 13,
-                            fontWeight: active ? undefined : 500,
-                            color: active ? undefined : "var(--foreground)",
-                          }}
-                        >
-                          {n.title || "Untitled"}
+                        <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                          <span
+                            className="tree-row-title min-w-0 truncate text-left"
+                            style={{
+                              fontSize: 13,
+                              fontWeight: active ? undefined : 500,
+                              color: active ? undefined : "var(--foreground)",
+                            }}
+                          >
+                            {n.title || "Untitled"}
+                          </span>
+                          <LabelDot color={n.color} />
                         </span>
                         <span
                           className="shrink-0"
@@ -2858,15 +2878,18 @@ function TagsView({
                       return (
                         <TagRowIcon
                           className="h-3.5 w-3.5 shrink-0"
-                          style={{ color: rowIconColor(n.color, active) }}
+                          style={{ color: rowIconColor(active) }}
                         />
                       );
                     })()}
-                    <span
-                      className="tree-row-title min-w-0 flex-1 truncate text-left"
-                      style={{ fontSize: 13, fontWeight: active ? undefined : 500, color: active ? undefined : "var(--foreground)" }}
-                    >
-                      {n.title || "Untitled"}
+                    <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                      <span
+                        className="tree-row-title min-w-0 truncate text-left"
+                        style={{ fontSize: 13, fontWeight: active ? undefined : 500, color: active ? undefined : "var(--foreground)" }}
+                      >
+                        {n.title || "Untitled"}
+                      </span>
+                      <LabelDot color={n.color} />
                     </span>
                     <span
                       className="shrink-0"
