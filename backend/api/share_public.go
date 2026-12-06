@@ -166,6 +166,7 @@ func (h *Handler) publicSharePage(w http.ResponseWriter, r *http.Request) {
 		Updated:  doc.Meta.UpdatedAt.Format("January 2, 2006"),
 		Minutes:  readingMinutes(body),
 		Body:     renderSharedBody(body),
+		HTML:     renderSharedHTML(body),
 		Markdown: body,
 		Code:     highlightCSS,
 	}); err != nil {
@@ -216,14 +217,25 @@ func readingMinutes(body string) int {
 	return max(1, (len(strings.Fields(body))+199)/200)
 }
 
-// renderSharedBody renders the note's markdown. Raw HTML in the note is
-// escaped (goldmark's default); the editor's own syntax is shown like the
-// editor shows it: callouts as colored boxes, ==highlights==, wikilinks as
-// their text.
-func renderSharedBody(body string) template.HTML {
+// renderSharedBody renders the note's markdown for the page. Raw HTML in
+// the note is escaped (goldmark's default); the editor's own syntax is
+// shown like the editor shows it: callouts as colored boxes, ==highlights==,
+// wikilinks as their text; code with a language is highlighted.
+func renderSharedBody(body string) template.HTML { return renderShared(body, true) }
+
+// renderSharedHTML is the same without syntax highlighting — plain
+// `<pre><code class="language-…">` — for "Copy HTML": markup to paste
+// into a blog or CMS, without the page's color spans.
+func renderSharedHTML(body string) template.HTML { return renderShared(body, false) }
+
+func renderShared(body string, highlight bool) template.HTML {
 	var out strings.Builder
+	exts := []goldmark.Extender{extension.Table, extension.Strikethrough, extension.Linkify, extension.TaskList}
+	if highlight {
+		exts = append(exts, codeHighlighting())
+	}
 	md := goldmark.New(
-		goldmark.WithExtensions(extension.Table, extension.Strikethrough, extension.Linkify, extension.TaskList, codeHighlighting()),
+		goldmark.WithExtensions(exts...),
 		goldmark.WithParserOptions(parser.WithAutoHeadingID()),
 		goldmark.WithRendererOptions(gmhtml.WithHardWraps()),
 	)
@@ -299,10 +311,13 @@ func outsideCode(html string, fn func(string) string) string {
 }
 
 type publicPageData struct {
-	Title    string
-	Updated  string
-	Minutes  int
-	Body     template.HTML
+	Title   string
+	Updated string
+	Minutes int
+	Body    template.HTML
+	// HTML is the body for "Copy HTML" (renderSharedHTML), kept in an
+	// inert <template>.
+	HTML     template.HTML
 	Markdown string
 	// Code is the syntax-highlighting stylesheet (share_highlight.go).
 	Code template.CSS
@@ -497,6 +512,10 @@ var publicPageTemplate = template.Must(template.New("share").Parse(`<!doctype ht
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>
             <span>Copy Markdown<small>With headings, lists and links</small></span>
           </button>
+          <button type="button" role="menuitem" data-copy="html">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="m10 13-2 2 2 2M14 13l2 2-2 2"/></svg>
+            <span>Copy HTML<small>The note as HTML code</small></span>
+          </button>
           <button type="button" role="menuitem" data-copy="link">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
             <span>Copy link<small>This page's address</small></span>
@@ -528,6 +547,8 @@ var publicPageTemplate = template.Must(template.New("share").Parse(`<!doctype ht
 </footer>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <textarea id="markdown" hidden readonly>{{.Markdown}}</textarea>
+<template id="html"><h1>{{.Title}}</h1>
+{{.HTML}}</template>
 <script>
 (function () {
   var root = document.documentElement;
@@ -589,6 +610,9 @@ var publicPageTemplate = template.Must(template.New("share").Parse(`<!doctype ht
         copy(title + "\n\n" + text, "Text copied");
       }
       else if (kind === "markdown") copy("# " + title + "\n\n" + document.getElementById("markdown").value.trim().replace(/\]\(\/pub\//g, "](" + location.origin + "/pub/"), "Markdown copied");
+      // The server's plain rendering (no highlighting spans, no buttons or
+      // anchors), with the share's image links made absolute.
+      else if (kind === "html") copy(document.getElementById("html").innerHTML.trim().replace(/(src|href)="\/pub\//g, '$1="' + location.origin + "/pub/"), "HTML copied");
       else copy(location.href, "Link copied");
       setOpen(false);
     });

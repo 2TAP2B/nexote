@@ -176,6 +176,36 @@ func TestSharedBodyRendersEditorSyntax(t *testing.T) {
 	}
 }
 
+// "Copy HTML" gets clean markup: the same note without the page's
+// highlighting spans (a language class instead), callouts and highlights
+// kept, raw HTML from the note still escaped.
+func TestSharedHTMLIsPlainMarkup(t *testing.T) {
+	got := string(renderSharedHTML(strings.Join([]string{
+		"> [!tip] Hint",
+		"> Read this.",
+		"",
+		"A ==marked== word.",
+		"",
+		"```go",
+		"func main() {}",
+		"```",
+		"",
+		"<script>alert(1)</script>",
+	}, "\n")))
+	for _, want := range []string{
+		`<blockquote class="callout callout-tip"><p class="callout-title">Hint</p>`,
+		"<mark>marked</mark>",
+		`<pre><code class="language-go">func main() {}`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "chroma") || strings.Contains(got, "<span") || strings.Contains(got, "<script>") {
+		t.Errorf("highlighting or raw HTML in the copy markup:\n%s", got)
+	}
+}
+
 // The highlighting colors follow the page's theme: GitHub light by default,
 // GitHub dark when the toggle forces dark or the system is dark.
 func TestHighlightCSSCoversBothThemes(t *testing.T) {
