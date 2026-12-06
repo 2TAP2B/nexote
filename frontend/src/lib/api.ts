@@ -521,6 +521,8 @@ async function failure(res: Response, path: string): Promise<ApiError> {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  // A change makes every listing started before it stale (see api.list).
+  if (init?.method && init.method !== "GET") listsGeneration++;
   const res = await fetch(path, {
     headers: { "Content-Type": "application/json" },
     ...init,
@@ -536,6 +538,11 @@ const json = (method: string, body?: unknown): RequestInit => ({
 });
 
 const vaultBase = (vaultId: string) => `/api/vaults/${vaultId}`;
+
+/** Note listings in flight, by vault id, and the generation they started
+ *  in (see `api.list`). */
+const listsInFlight = new Map<string, { gen: number; result: Promise<ListResult> }>();
+let listsGeneration = 0;
 
 export const api = {
   // --- Vaults ---
@@ -597,8 +604,30 @@ export const api = {
     request<void>(`/api/collections/${id}?${new URLSearchParams({ space: spaceId })}`, { method: "DELETE" }),
 
   // --- Notes (vault-scoped) ---
-  list: (vaultId: string) =>
-    request<ListResult>(`${vaultBase(vaultId)}/notes`),
+  // A call for a vault while a listing of it is in flight shares it — at
+  // start the all-vault load and the active vault's refresh ask at once,
+  // and every listing walks the vault on the server — unless something
+  // changed since that listing started: a write request from here, or a
+  // change event from the server (`listsStale`). Callers get their own
+  // copy of the arrays (some sort them in place).
+  list: (vaultId: string) => {
+    let pending = listsInFlight.get(vaultId);
+    if (!pending || pending.gen !== listsGeneration) {
+      const entry = {
+        gen: listsGeneration,
+        result: request<ListResult>(`${vaultBase(vaultId)}/notes`).finally(() => {
+          if (listsInFlight.get(vaultId) === entry) listsInFlight.delete(vaultId);
+        }),
+      };
+      listsInFlight.set(vaultId, entry);
+      pending = entry;
+    }
+    return pending.result.then((r) => ({ ...r, notes: [...(r.notes ?? [])], folders: [...(r.folders ?? [])] }));
+  },
+  /** The server reported a change: listings in flight may predate it. */
+  listsStale: () => {
+    listsGeneration++;
+  },
   // Search: over the user's vaults (one space when spaceId is given) + their
   // journal (title & content; ranked).
   search: (q: string, spaceId?: string) => {
@@ -802,6 +831,7 @@ export const api = {
     const form = new FormData();
     form.append("file", file);
     const path = `${vaultBase(vaultId)}/import`;
+    listsGeneration++;
     const res = await fetch(path, { method: "POST", body: form });
     if (!res.ok) throw await failure(res, path);
     return (await res.json()) as { imported: number; attachments: number; skipped: number };

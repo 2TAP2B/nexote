@@ -38,10 +38,10 @@ const (
 var ErrRestoreConflict = errors.New("a note with this id exists again")
 
 // isInternalDir reports whether a directory of the store holds the app's
-// own files (history snapshots, the trash) rather than notes. Their .md
-// files must never be read as notes.
+// own files (history snapshots, the trash, the list cache) rather than
+// notes. Their .md files must never be read as notes.
 func isInternalDir(name string) bool {
-	return name == historyDirName || name == trashDirName
+	return name == historyDirName || name == trashDirName || name == cacheDirName
 }
 
 // TrashEntry is one trashed note as listed by ListTrash.

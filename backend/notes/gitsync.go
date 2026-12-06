@@ -318,14 +318,14 @@ func (gs *GitSync) InitRepo() error {
 }
 
 // writeGitignoreLocked writes the root .gitignore: the whole home is
-// committed except history snapshots, the trash (deleted notes), git.json
-// (it holds the remote credentials), login sessions and invite links (auth/
-// except users.json, which holds only public passkey data) and, when
-// excluded, images. Note files carry their titles as names, so the committed
-// tree reads like the vault itself.
+// committed except history snapshots, the trash (deleted notes), the list
+// caches, git.json (it holds the remote credentials), login sessions and
+// invite links (auth/ except users.json, which holds only public passkey
+// data) and, when excluded, images. Note files carry their titles as names,
+// so the committed tree reads like the vault itself.
 // Caller must hold gs.mu.
 func (gs *GitSync) writeGitignoreLocked() error {
-	lines := []string{"*/.history/", ".history/", ".trash/", "/git.json", "/auth/*", "!/auth/users.json"}
+	lines := []string{"*/.history/", ".history/", ".trash/", ".cache/", "/git.json", "/auth/*", "!/auth/users.json"}
 	if !gs.cfg.IncludeImages {
 		lines = append(lines,
 			"*.png", "*.jpg", "*.jpeg", "*.gif", "*.webp", "*.avif", "*.svg", "*.bmp")

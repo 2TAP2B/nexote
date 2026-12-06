@@ -36,12 +36,16 @@ $NEXOTE_HOME/
         ├── .history/
         │   └── <noteId>/
         │       └── <timestamp>.md
+        ├── .cache/
+        │   └── notes.json       # list cache (rebuilt when missing; safe to delete)
         └── .trash/
             └── <timestamp>-<noteId>/
                 ├── Old idea.md      # the deleted note, under its old file name
                 ├── trash.json       # id, title, folder, deletion time
                 └── files/…          # its pictures, if its folder was deleted
 ```
+
+The `.cache` folder of a vault (and of each journal) remembers what the note lists need from every file — title, tags, preview, tasks — together with the file's size and modification time. Nexote then re-reads only files that changed, so lists, tags and tasks appear quickly even in big vaults, and the Android app doesn't have to open every note after the system closed it in the background. It is never a note folder, git sync leaves it out, and deleting it only makes the next listing read every file once.
 
 Notes on the layout:
 

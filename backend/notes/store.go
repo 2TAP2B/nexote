@@ -57,6 +57,9 @@ type Store struct {
 	// concurrent.
 	writeMu sync.Mutex
 
+	// cache is what listings need from each note file (listcache.go).
+	cache listCache
+
 	// gitSync is an optional git auto-commit hook. When set, it triggers a
 	// debounced commit after each mutation. Atomic because the store is
 	// shared and SetGitSync can swap the hook while a request is writing.
@@ -161,6 +164,12 @@ type ListResult struct {
 // A single tree walk populates the id->path index, so a subsequent read of any
 // listed note is O(1) rather than another walk.
 func (s *Store) List() (ListResult, error) {
+	list, _, err := s.scan()
+	return list, err
+}
+
+// scan is List plus each listed note's task lines, by note id.
+func (s *Store) scan() (ListResult, map[string][]cachedTask, error) {
 	var notes []Entry = []Entry{}
 	var folders []FolderEntry = []FolderEntry{}
 
@@ -171,6 +180,8 @@ func (s *Store) List() (ListResult, error) {
 	// after a crash in between; the newest version wins.
 	pos := make(map[string]int)
 	mod := make(map[string]time.Time)
+	tasks := map[string][]cachedTask{}
+	seen := map[string]bool{}
 
 	err := filepath.WalkDir(s.Dir, func(p string, d os.DirEntry, err error) error {
 		if err != nil {
@@ -199,41 +210,18 @@ func (s *Store) List() (ListResult, error) {
 		if !strings.HasSuffix(d.Name(), ".md") {
 			return nil
 		}
-		doc, err := s.readAt("", p)
-		if err != nil {
+		n, ok := s.cachedNoteAt(p, rel, d)
+		seen[rel] = true
+		if !ok {
 			// Skip files that aren't valid notes rather than failing the whole
 			// listing; a stray .md in the tree shouldn't break the UI.
 			return nil
 		}
-		id := noteIDOf(doc, p)
-		var mtime time.Time
-		if info, err := d.Info(); err == nil {
-			mtime = info.ModTime()
-		}
-		entry := Entry{
-			ID:         doc.Meta.ID,
-			Title:      doc.Meta.Title,
-			Path:       doc.Meta.Path,
-			CreatedAt:  doc.Meta.CreatedAt,
-			UpdatedAt:  doc.Meta.UpdatedAt,
-			Tags:       doc.Meta.Tags,
-			Snippet:    makeSnippet(doc.Body, 150),
-			Type:       doc.Meta.Type,
-			Artist:     doc.Meta.Artist,
-			Year:       doc.Meta.Year,
-			Genre:      doc.Meta.Genre,
-			Wantlist:   doc.Meta.Wantlist,
-			Cover:      doc.Meta.Cover,
-			Icon:       doc.Meta.Icon,
-			Color:      doc.Meta.Color,
-			Collection: doc.Meta.Collection,
-			Fields:     doc.Meta.Fields,
-			Pinned:     doc.Meta.Pinned,
-			Priority:   doc.Meta.Priority,
-			Status:     doc.Meta.Status,
-		}
-		if doc.Meta.Share != "" {
-			shares[doc.Meta.Share] = doc.Meta.ID
+		id := n.ID
+		mtime := time.Unix(0, n.Mod)
+		entry := n.Entry
+		if n.Share != "" {
+			shares[n.Share] = entry.ID
 		}
 		if i, dup := pos[id]; dup {
 			prev := notes[i]
@@ -241,6 +229,7 @@ func (s *Store) List() (ListResult, error) {
 				(entry.UpdatedAt.Equal(prev.UpdatedAt) && mtime.After(mod[id]))
 			if newer {
 				notes[i] = entry
+				tasks[id] = n.Tasks
 				idx[id] = p
 				mod[id] = mtime
 			}
@@ -249,12 +238,14 @@ func (s *Store) List() (ListResult, error) {
 		pos[id] = len(notes)
 		mod[id] = mtime
 		idx[id] = p
+		tasks[id] = n.Tasks
 		notes = append(notes, entry)
 		return nil
 	})
 	if err != nil {
-		return ListResult{}, fmt.Errorf("walk notes dir: %w", err)
+		return ListResult{}, nil, fmt.Errorf("walk notes dir: %w", err)
 	}
+	s.pruneCache(seen)
 
 	// Merge the folder decorations (label colors, icons) into the entries.
 	labels, icons := s.readFolderLabels(), s.readFolderIcons()
@@ -270,7 +261,7 @@ func (s *Store) List() (ListResult, error) {
 	s.index = idx
 	s.mu.Unlock()
 
-	return ListResult{Notes: notes, Folders: folders, Shares: shares}, nil
+	return ListResult{Notes: notes, Folders: folders, Shares: shares}, tasks, nil
 }
 
 // Get returns the full document for id.
@@ -1018,35 +1009,23 @@ type Task struct {
 // also allowing "*", "+", and leading whitespace.
 var taskLineRe = regexp.MustCompile(`(?m)^(\s*[-*+]\s+)\[( |x|X)\]\s+(.+)$`)
 
-// Tasks walks all notes in the store and extracts every task list item from
-// their bodies. The returned tasks are sorted by note title, then by line
-// number within each note.
+// Tasks extracts every task list item from the store's notes (from the
+// list cache: only changed files are read). Notes come in listing order,
+// tasks by line number within each note.
 func (s *Store) Tasks() ([]Task, error) {
-	list, err := s.List()
+	list, byID, err := s.scan()
 	if err != nil {
 		return nil, err
 	}
 	var tasks []Task
 	for _, e := range list.Notes {
-		doc, err := s.read(e.ID)
-		if err != nil {
-			continue
-		}
-		body := doc.Body
-		lines := strings.Split(body, "\n")
-		for i, line := range lines {
-			m := taskLineRe.FindStringSubmatch(line)
-			if m == nil {
-				continue
-			}
-			checked := m[2] == "x" || m[2] == "X"
-			text := strings.TrimSpace(m[3])
+		for _, t := range byID[e.ID] {
 			tasks = append(tasks, Task{
 				NoteID:    e.ID,
 				NoteTitle: e.Title,
-				Text:      text,
-				Checked:   checked,
-				Line:      i,
+				Text:      t.Text,
+				Checked:   t.Checked,
+				Line:      t.Line,
 				CreatedAt: e.CreatedAt,
 				UpdatedAt: e.UpdatedAt,
 			})

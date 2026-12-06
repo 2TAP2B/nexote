@@ -84,7 +84,7 @@ touches**. Do not re-read the whole repo per session.
 | `api/adopt.go` | `AdoptLegacyData`: pre-account data → first admin. |
 | `accounts/store.go` · `accounts/passkeys.go` | Users/sessions/invites JSON store (hashed tokens, sliding 30-day sessions, last-admin and last-passkey guards) · WebAuthn config from the public origin + in-memory ceremonies (5 min, single use). |
 | `notes/spaces.go` | `Space`, `SpaceMember`, `SpaceRole`, `SpaceRegistry` (`spaces.json`, last-owner guard). `Space.Shared *SharedSpace` (owner + member display names) marks the Android engine's copy of someone else's space: the local user is its only member, with their server role (editor/viewer), no local owner (the guard accepts that); `CreateShared`, `SetShared` (nil = the user's own again). `/api/spaces` reports it as `sharedBy` (owner name). |
-| `notes/store.go` | Core `Store`: filesystem notes, in-memory id→path index (verified on every hit), two locks, create/update/delete/daily/copy/move, path sanitization. |
+| `notes/store.go` · `notes/listcache.go` | Core `Store`: filesystem notes, in-memory id→path index (verified on every hit), two locks, create/update/delete/daily/copy/move, path sanitization. `List`/`Tasks`/`TagIndex` go through `scan`, which takes each file's entry, share and task lines from the list cache (`listcache.go`: per path, trusted only when size + mtime match AND the file was ≥3 s old when read — the "racy git" rule for coarse mtimes; saved debounced to `<store>/.cache/notes.json`, never into a store folder that no longer exists; pruned by every walk). Tests: `notes/listcache_test.go`. Frontend: `api.list` shares an in-flight listing per vault unless a write request or an SSE change (`api.listsStale`) came since it started. |
 | `notes/filenames.go` | Title → file name (`fileNameBase`), numbered duplicates (`noteFileTarget`), id-by-frontmatter lookups, startup `NormalizeFileNames` (renames legacy `<id>.md` files). |
 | `notes/frontmatter.go` | `Meta` + `Document` types; encode/parse markdown+YAML frontmatter. |
 | `notes/id.go` | `NewID()` 16-char base64url generator. |
@@ -189,9 +189,14 @@ carelessly. Comments already live next to each one — read them before editing.
   `<store>/.trash/`, and every tree walk (List, findPath, SyncSnapshot,
   NormalizeFileNames, images, search, attachments) must skip it via
   `isInternalDir`, or trashed notes reappear as notes and sync re-uploads them.
+  The same holds for `.cache/` (the list cache) and `.history/`.
   New delete paths go through `trashFile` (user/sync deletes) or
   `deleteNote(id, false)` only when the note lives on elsewhere (cross-store
-  move). Git sync ignores `.trash/`.
+  move). Git sync ignores `.trash/` and `.cache/`.
+- **The list cache never decides what exists** (`notes/listcache.go`): the walk
+  does; the cache only spares re-reading unchanged files. Any new field a
+  listing returns must come from `entryOf`/`cachedNote`, and changing their
+  shape or meaning needs a `cacheVersion` bump, or old caches serve stale data.
 - **Image path-traversal guard** (`notes/images.go` `safeImagePath`): all image
   reads/writes must stay under the vault root. Keep the guard on any new image route.
 - **Every route is authorized** (`api/access.go`): handlers get stores only via

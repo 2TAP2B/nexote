@@ -1795,6 +1795,7 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
         }
       });
       es.addEventListener("note-change", (event) => {
+        api.listsStale();
         let data: { vaultId?: string; id?: string; updatedAt?: string };
         try {
           data = JSON.parse((event as MessageEvent).data);
@@ -1838,6 +1839,7 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
       });
       // Another client created, moved, renamed or deleted notes or folders.
       es.addEventListener("tree-change", (event) => {
+        api.listsStale();
         let vaultId: unknown;
         try {
           const data: unknown = JSON.parse(event instanceof MessageEvent ? String(event.data) : "");
@@ -1862,6 +1864,7 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
       // The Android app's engine renamed spaces/vaults to a server's ids
       // (first sync); sent just before the spaces-change that applies it.
       es.addEventListener("rekey", (event) => {
+        api.listsStale();
         let data: unknown;
         try {
           data = JSON.parse(event instanceof MessageEvent ? String(event.data) : "");
@@ -1877,6 +1880,7 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
       // The data reload waits for the new lists: run alongside, it would
       // reload (and replace the marks of) vaults that may have just vanished.
       es.addEventListener("spaces-change", () => {
+        api.listsStale();
         void refreshSpacesRef.current()
           .catch(() => {})
           .finally(() => window.dispatchEvent(new Event("nexote:refresh-data")));
