@@ -159,9 +159,12 @@ func (h *Handler) publicSharePage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	// The page is the note and its own inline script/styles; nothing else
-	// loads, nothing can be framed, no form goes anywhere.
+	// loads but images — the note's own (served under /pub/) and those it
+	// links on other sites over HTTPS (a CDN, an image host); no-referrer
+	// keeps the share's address from them. Nothing can be framed, no form
+	// goes anywhere.
 	w.Header().Set("Content-Security-Policy",
-		"default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; "+
+		"default-src 'none'; img-src 'self' data: https:; media-src 'self'; style-src 'unsafe-inline'; "+
 			"script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 	if err := publicPageTemplate.Execute(w, publicPageData{
 		Title:    doc.Meta.Title,

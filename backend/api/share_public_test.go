@@ -21,7 +21,7 @@ func TestPublicShareServesTheNote(t *testing.T) {
 	space, vault := e.space(alice, "Alice")
 	id := e.createNote(vault, token, "Trip plan")
 	rec := e.do("PUT", "/api/vaults/"+vault+"/notes/"+id, token, map[string]any{
-		"body": "## Trip plan\n\nPack light. Photo:\n\n![map](/api/vaults/" + vault + "/images/map-abc123.png)\n\n![other](/api/vaults/" + vault + "/images/elsewhere/x.png)",
+		"body": "## Trip plan\n\nPack light. Photo:\n\n![map](/api/vaults/" + vault + "/images/map-abc123.png)\n\n![other](/api/vaults/" + vault + "/images/elsewhere/x.png)\n\n![cdn](https://cdn.example.com/hero.jpg)",
 	})
 	e.expect(rec, http.StatusOK, "body with images")
 
@@ -70,6 +70,14 @@ func TestPublicShareServesTheNote(t *testing.T) {
 	}
 	if strings.Contains(rec.Body.String(), "/api/vaults/") {
 		t.Error("page still references private image URLs")
+	}
+	// An image linked on another site over HTTPS is in the page and the
+	// page's policy lets the browser load it.
+	if !strings.Contains(rec.Body.String(), `<img src="https://cdn.example.com/hero.jpg" alt="cdn">`) {
+		t.Error("page misses the linked image")
+	}
+	if csp := rec.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "img-src 'self' data: https:;") || !strings.Contains(csp, "default-src 'none'") {
+		t.Errorf("CSP blocks linked images or lost its default: %q", csp)
 	}
 	// The referenced image is public, the unreferenced one is not.
 	rec = e.do("GET", "/pub/"+out.ShareToken+"/images/map-abc123.png", "", nil)
