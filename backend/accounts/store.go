@@ -148,7 +148,8 @@ func ValidDisplayName(s string) bool {
 	return n >= 1 && n <= 64
 }
 
-// Store persists users, sessions, invites, paired devices and pairing codes.
+// Store persists users, sessions, invites, paired devices, pairing codes and
+// API tokens.
 // Files are re-read when they change on disk, so the server's recover
 // command can run next to a live server.
 type Store struct {
@@ -159,6 +160,7 @@ type Store struct {
 	invites  jsonFile[Invite]
 	devices  jsonFile[Device]
 	pairings jsonFile[pairing]
+	tokens   jsonFile[APIToken]
 	now      func() time.Time
 }
 
@@ -174,6 +176,7 @@ func Open(dir string) (*Store, error) {
 		invites:  jsonFile[Invite]{path: filepath.Join(dir, "invites.json")},
 		devices:  jsonFile[Device]{path: filepath.Join(dir, "devices.json")},
 		pairings: jsonFile[pairing]{path: filepath.Join(dir, "pairings.json")},
+		tokens:   jsonFile[APIToken]{path: filepath.Join(dir, "tokens.json")},
 		now:      time.Now,
 	}, nil
 }

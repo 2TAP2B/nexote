@@ -5,6 +5,7 @@ import {
   Home,
   Info,
   Keyboard,
+  KeyRound,
   LayoutDashboard,
   Music,
   Palette,
@@ -31,6 +32,7 @@ import { DevicesSettings } from "./DevicesSettings";
 import { EditorSettings } from "./EditorSettings";
 import { FeatureSettings } from "./FeatureSettings";
 import { GeneralSettings } from "./GeneralSettings";
+import { McpSettings } from "./McpSettings";
 import { MetadataSettings } from "./MetadataSettings";
 import { ServerSettings } from "./ServerSettings";
 import { ShortcutSettings } from "./ShortcutSettings";
@@ -63,6 +65,7 @@ export type SettingsCategoryId =
   | "ai"
   | "metadata"
   | "sync"
+  | "mcp"
   | "about";
 
 export type SettingsCategory = {
@@ -124,6 +127,7 @@ const SETTINGS_NAV: SettingsNav = [
       { id: "ai", label: "AI", icon: Zap, Section: AISettings },
       { id: "metadata", label: "Metadata lookup", icon: Music, Section: MetadataSettings, adminOnly: true },
       { id: "sync", label: "Git sync", icon: GitBranch, Section: SyncSettings, adminOnly: true, serverOnly: true },
+      { id: "mcp", label: "MCP", icon: KeyRound, Section: McpSettings, serverOnly: true },
     ],
   },
   {

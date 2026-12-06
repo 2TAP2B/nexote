@@ -152,6 +152,13 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("DELETE /api/sync/device", h.serverOnly(h.syncUnpair))
 	h.syncRoutes(mux)
 
+	// MCP (coding agents): the endpoint takes only an API token; the
+	// tokens are managed with the session. Not served in local mode.
+	mux.HandleFunc("/api/mcp", h.serverOnly(h.mcpEndpoint))
+	mux.HandleFunc("GET /api/me/tokens", h.serverOnly(h.listAPITokens))
+	mux.HandleFunc("POST /api/me/tokens", h.serverOnly(h.createAPIToken))
+	mux.HandleFunc("DELETE /api/me/tokens/{id}", h.serverOnly(h.deleteAPIToken))
+
 	// The logged-in account
 	mux.HandleFunc("GET /api/me", h.getMe)
 	mux.HandleFunc("PATCH /api/me", h.updateMe)

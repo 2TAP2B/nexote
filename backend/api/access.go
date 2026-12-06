@@ -94,6 +94,12 @@ func currentDevice(r *http.Request) *accounts.Device {
 // paired devices may call and the only one that takes no session.
 func isSyncPath(path string) bool { return strings.HasPrefix(path, "/api/sync/") }
 
+// isMCPPath reports whether a route is the MCP endpoint, the only one API
+// tokens may call; it takes no session either.
+func isMCPPath(path string) bool { return path == "/api/mcp" }
+
+var errTokenRequired = errors.New("this endpoint needs an API token (Authorization: Bearer nxt_…); create one in Settings › MCP")
+
 // bearerToken returns the token of an "Authorization: Bearer" header.
 func bearerToken(r *http.Request) string {
 	scheme, token, ok := strings.Cut(r.Header.Get("Authorization"), " ")
@@ -112,7 +118,8 @@ func bearerToken(r *http.Request) string {
 // The sync API (/api/sync/) is the opposite: it takes only a paired
 // device's bearer token and ignores session cookies, so a device token
 // can't reach the rest of the API and a browser session can't act as a
-// device. In local mode it isn't served (those routes answer 404).
+// device. In local mode it isn't served (those routes answer 404). The MCP
+// endpoint (/api/mcp) works the same way with API tokens.
 func (h *Handler) authenticate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -136,6 +143,20 @@ func (h *Handler) authenticate(next http.Handler) http.Handler {
 			}
 			ctx := context.WithValue(r.Context(), userKey{}, &u)
 			next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, deviceKey{}, &dev)))
+			return
+		}
+		if isMCPPath(r.URL.Path) && h.localUserID == "" {
+			tok, u, err := h.Accounts.APITokenUser(bearerToken(r))
+			if errors.Is(err, accounts.ErrTokenInvalid) {
+				writeError(w, http.StatusUnauthorized, errTokenRequired)
+				return
+			}
+			if err != nil {
+				writeError(w, http.StatusInternalServerError, err)
+				return
+			}
+			ctx := context.WithValue(r.Context(), userKey{}, &u)
+			next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, apiTokenKey{}, &tok)))
 			return
 		}
 		if u := h.requestUser(r); u != nil {

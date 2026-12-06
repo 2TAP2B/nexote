@@ -539,6 +539,9 @@ const json = (method: string, body?: unknown): RequestInit => ({
 
 const vaultBase = (vaultId: string) => `/api/vaults/${vaultId}`;
 
+/** An API token of the signed-in user (for MCP clients). */
+export type ApiToken = { id: string; name: string; createdAt: string; lastUsedAt?: string };
+
 /** Note listings in flight, by vault id, and the generation they started
  *  in (see `api.list`). */
 const listsInFlight = new Map<string, { gen: number; result: Promise<ListResult> }>();
@@ -983,6 +986,14 @@ export const api = {
   listDevices: async () => parsed(parseDevices(await request<unknown>("/api/devices")), "the server"),
   /** Unpairs a device: its token stops working at once. */
   removeDevice: (id: string) => request<void>(`/api/devices/${encodeURIComponent(id)}`, json("DELETE")),
+
+  // --- API tokens for the MCP endpoint (server build) ---
+  listApiTokens: () => request<{ tokens: ApiToken[] }>("/api/me/tokens"),
+  /** The new token (`token`) is in this answer only. */
+  createApiToken: (name: string) =>
+    request<{ token: string; record: ApiToken }>("/api/me/tokens", json("POST", { name })),
+  /** Revokes a token: MCP clients using it stop working at once. */
+  removeApiToken: (id: string) => request<void>(`/api/me/tokens/${encodeURIComponent(id)}`, json("DELETE")),
 
   // --- Server connection (the Android app's engine only) ---
   localSyncStatus: async () => parsed(parseLocalSync(await request<unknown>("/api/local/sync")), "the app"),
