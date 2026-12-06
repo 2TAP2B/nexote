@@ -2,6 +2,7 @@ import {
   FolderPlus,
   FolderOpen,
   GitBranch,
+  Globe,
   Home,
   Info,
   Keyboard,
@@ -35,6 +36,7 @@ import { GeneralSettings } from "./GeneralSettings";
 import { McpSettings } from "./McpSettings";
 import { MetadataSettings } from "./MetadataSettings";
 import { ServerSettings } from "./ServerSettings";
+import { SharingSettings } from "./SharingSettings";
 import { ShortcutSettings } from "./ShortcutSettings";
 import { StorageSettings } from "./StorageSettings";
 import { SyncSettings } from "./SyncSettings";
@@ -53,6 +55,7 @@ export type SettingsCategoryId =
   | "server"
   | "account"
   | "devices"
+  | "sharing"
   | "users"
   | "general"
   | "editor"
@@ -105,6 +108,7 @@ const SETTINGS_NAV: SettingsNav = [
       // The paired app shows the server account.
       { id: "account", label: "Account", icon: UserRound, Section: AccountSettings, serverOnly: true, remoteOk: true },
       { id: "devices", label: "Devices", icon: Smartphone, Section: DevicesSettings, serverOnly: true },
+      { id: "sharing", label: "Sharing", icon: Globe, Section: SharingSettings, serverOnly: true },
       { id: "users", label: "Users", icon: Users, Section: UsersSettings, adminOnly: true, serverOnly: true, remoteOk: true },
     ],
   },

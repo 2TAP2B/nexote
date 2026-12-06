@@ -542,6 +542,24 @@ const vaultBase = (vaultId: string) => `/api/vaults/${vaultId}`;
 /** An API token of the signed-in user (for MCP clients). */
 export type ApiToken = { id: string; name: string; createdAt: string; lastUsedAt?: string };
 
+/** A public share as Settings › Sharing lists it. */
+export type PublicShare = {
+  token: string;
+  url: string;
+  noteId: string;
+  title: string;
+  vaultId: string;
+  vault: string;
+  space: string;
+  folder: string;
+  updatedAt: string;
+  sharedAt?: string;
+  /** Display name of who turned it on; absent for older shares. */
+  sharedBy?: string;
+  canStop: boolean;
+  canOpen: boolean;
+};
+
 /** Note listings in flight, by vault id, and the generation they started
  *  in (see `api.list`). */
 const listsInFlight = new Map<string, { gen: number; result: Promise<ListResult> }>();
@@ -994,6 +1012,12 @@ export const api = {
     request<{ token: string; record: ApiToken }>("/api/me/tokens", json("POST", { name })),
   /** Revokes a token: MCP clients using it stop working at once. */
   removeApiToken: (id: string) => request<void>(`/api/me/tokens/${encodeURIComponent(id)}`, json("DELETE")),
+
+  // --- Public shares overview (Settings › Sharing) ---
+  /** Shares in the user's spaces; `all` (admins): every share on the server. */
+  listShares: (all = false) => request<{ shares: PublicShare[] }>(`/api/shares${all ? "?all=1" : ""}`),
+  /** Ends a share by its token (the note's editors, or an admin). */
+  stopShare: (token: string) => request<void>(`/api/shares/${encodeURIComponent(token)}`, json("DELETE")),
 
   // --- Server connection (the Android app's engine only) ---
   localSyncStatus: async () => parsed(parseLocalSync(await request<unknown>("/api/local/sync")), "the app"),

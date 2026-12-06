@@ -139,6 +139,11 @@ type Entry struct {
 	Pinned     bool              `json:"pinned,omitempty"`
 	Priority   int               `json:"priority,omitempty"`
 	Status     string            `json:"status,omitempty"`
+	// Share is the public link's token; SharedBy/SharedAt who turned it on
+	// and when (empty for older shares).
+	Share    string     `json:"share,omitempty"`
+	SharedBy string     `json:"sharedBy,omitempty"`
+	SharedAt *time.Time `json:"sharedAt,omitempty"`
 }
 
 // FolderEntry represents an (possibly empty) folder in the tree.
@@ -510,6 +515,9 @@ type UpdateInput struct {
 	Status            *string           `json:"status,omitempty"`
 	// Share "" clears the public share, a token sets it (setShareNote).
 	Share             *string           `json:"share,omitempty"`
+	// SharedBy is recorded with a new share (setShareNote); never from a
+	// client's JSON.
+	SharedBy string `json:"-"`
 	ExpectedUpdatedAt *string           `json:"expectedUpdatedAt,omitempty"`
 }
 
@@ -593,6 +601,12 @@ func (s *Store) Update(id string, in UpdateInput) (Document, error) {
 	}
 	if in.Share != nil {
 		doc.Meta.Share = strings.TrimSpace(*in.Share)
+		if doc.Meta.Share == "" {
+			doc.Meta.SharedBy, doc.Meta.SharedAt = "", nil
+		} else {
+			now := time.Now().UTC()
+			doc.Meta.SharedBy, doc.Meta.SharedAt = in.SharedBy, &now
+		}
 	}
 
 	// When the note moves to a different folder, physically move any image

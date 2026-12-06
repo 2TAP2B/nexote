@@ -66,13 +66,15 @@ func (h *Handler) setShareNote(w http.ResponseWriter, r *http.Request) {
 		share = shareToken()
 	}
 	// An empty body keeps the note's text (Store.Update refuses to wipe it).
-	doc, err := store.Update(r.PathValue("id"), notes.UpdateInput{Share: &share})
+	doc, err := store.Update(r.PathValue("id"), notes.UpdateInput{Share: &share, SharedBy: currentUser(r).ID})
 	if err != nil {
 		h.writeStoreError(w, err)
 		return
 	}
 	vaultID := r.PathValue("vaultId")
 	h.publishNote(r, vaultID, doc.Meta.ID, doc.Meta.UpdatedAt)
+	// The tree marks shared notes, and Settings › Sharing lists them.
+	h.publishTree(r, vaultID)
 	writeJSON(w, http.StatusOK, map[string]string{"shareToken": doc.Meta.Share})
 }
 

@@ -36,7 +36,7 @@ const (
 	cacheFileName = "notes.json"
 	// cacheVersion changes whenever cachedNote or Entry change shape or
 	// meaning; an older file is then ignored and rebuilt.
-	cacheVersion = 2
+	cacheVersion = 3
 	// stableAfter is how old a file's mtime must be for its entry to be
 	// trusted on the next listing (above every common mtime granularity).
 	stableAfter = 3 * time.Second
@@ -226,6 +226,9 @@ func entryOf(doc Document) Entry {
 		Pinned:     doc.Meta.Pinned,
 		Priority:   doc.Meta.Priority,
 		Status:     doc.Meta.Status,
+		Share:      doc.Meta.Share,
+		SharedBy:   doc.Meta.SharedBy,
+		SharedAt:   doc.Meta.SharedAt,
 	}
 }
 

@@ -20,6 +20,14 @@ The page shows the note as it is now, with its images, in a clean reading layout
 
 Who can share: editors of the note's vault. A link works while the note exists and the share is on; deleting the note (it lands in the trash) or turning the share off takes the page down.
 
+## Overview of shared notes
+
+Shared notes carry a small globe next to their title in the note tree, so you see what is public while you work.
+
+**Settings › Sharing** lists every public note in your spaces: its title, space, vault and folder, and when and by whom it was shared (shares made before v0.45 show "shared earlier"). Each row has buttons to copy the link, open the public page and open the note, plus **End share** for editors, which turns the link off at once (after a confirmation).
+
+Admins also get **All shares on this server**: the list then includes notes shared in spaces they aren't a member of, and an admin can end any of them — a quick check of everything on the server that is visible from outside.
+
 The link points at your server's public share address (see below), or at the address you open Nexote at. In the Android app the entry appears when the phone is paired with a server — the link leads there, not to the phone, and works once the note has synced.
 
 ## Shares on a public domain, the app on a private one

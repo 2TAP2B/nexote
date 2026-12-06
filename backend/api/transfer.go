@@ -225,7 +225,7 @@ func (h *Handler) importVault(w http.ResponseWriter, r *http.Request) {
 		}
 		doc.Meta.Path = m.dir
 		// A share token belongs to the server it was made on.
-		doc.Meta.Share = ""
+		doc.Meta.Share, doc.Meta.SharedBy, doc.Meta.SharedAt = "", "", nil
 		folder := renamed[m.dir]
 		if folder == nil {
 			folder = map[string]string{}

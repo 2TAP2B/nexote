@@ -54,6 +54,10 @@ type Meta struct {
 	// Share is the public read-only link's token when the note is shared
 	// (see api/share_public.go); empty = not shared.
 	Share string `yaml:"share,omitempty"`
+	// SharedBy (a user id) and SharedAt say who turned the share on and
+	// when; cleared with the share. Older shares lack them.
+	SharedBy string     `yaml:"sharedBy,omitempty"`
+	SharedAt *time.Time `yaml:"sharedAt,omitempty"`
 }
 
 // Document is a parsed note: its metadata plus the markdown body.

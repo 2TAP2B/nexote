@@ -212,6 +212,9 @@ func (h *Handler) Routes() http.Handler {
 	// routes serve it without an account. They live outside the mux below so
 	// authenticate never sees them; a reverse proxy can expose /pub/ alone.
 	mux.HandleFunc("POST /api/vaults/{vaultId}/notes/{id}/share", h.setShareNote)
+	// Overview of public shares (Settings › Sharing) and ending one by token.
+	mux.HandleFunc("GET /api/shares", h.listShares)
+	mux.HandleFunc("DELETE /api/shares/{token}", h.stopShare)
 	pub := http.NewServeMux()
 	pub.HandleFunc("GET /pub/{token}", h.publicSharePage)
 	pub.HandleFunc("GET /pub/{token}/images/{path...}", h.publicShareImage)
@@ -890,7 +893,7 @@ func (h *Handler) updateNote(w http.ResponseWriter, r *http.Request) {
 // listVisibleChange reports whether an update changed what note lists show
 // (title, folder, tags, gallery fields…), not just the body.
 func listVisibleChange(a, b notes.Meta) bool {
-	return a.Title != b.Title || a.Path != b.Path || a.Icon != b.Icon || a.Color != b.Color || a.Cover != b.Cover ||
+	return a.Title != b.Title || a.Path != b.Path || a.Icon != b.Icon || a.Color != b.Color || a.Cover != b.Cover || a.Share != b.Share ||
 		a.Collection != b.Collection || a.Type != b.Type || a.Artist != b.Artist ||
 		a.Year != b.Year || a.Genre != b.Genre ||
 		!slices.Equal(a.Tags, b.Tags) || !maps.Equal(a.Fields, b.Fields) ||

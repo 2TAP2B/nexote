@@ -297,6 +297,9 @@ export default function MobileApp() {
     window.addEventListener("nexote:select-tag", onSelectTag as EventListener);
     window.addEventListener("nexote:toggle-sidebar", onToggleSidebar);
     window.addEventListener("nexote:open-settings", onOpenSettings);
+    // A settings page opened a note (Settings › Sharing).
+    const onCloseSettings = () => setSettingsOpen(false);
+    window.addEventListener("nexote:close-settings", onCloseSettings);
     window.addEventListener(OPEN_COLLECTION_EVENT, onOpenCollection);
     window.addEventListener(OPEN_THREAD_EVENT, onOpenThread);
     window.addEventListener(OPEN_QUICK_NOTES_EVENT, onOpenQuickNotes);
@@ -307,6 +310,7 @@ export default function MobileApp() {
       window.removeEventListener("nexote:select-tag", onSelectTag as EventListener);
       window.removeEventListener("nexote:toggle-sidebar", onToggleSidebar);
       window.removeEventListener("nexote:open-settings", onOpenSettings);
+      window.removeEventListener("nexote:close-settings", onCloseSettings);
       window.removeEventListener(OPEN_COLLECTION_EVENT, onOpenCollection);
       window.removeEventListener(OPEN_THREAD_EVENT, onOpenThread);
       window.removeEventListener(OPEN_QUICK_NOTES_EVENT, onOpenQuickNotes);

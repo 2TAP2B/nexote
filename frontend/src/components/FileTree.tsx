@@ -18,6 +18,7 @@ import {
   FolderInput,
   FolderOpen,
   FolderPlus,
+  Globe,
   GraduationCap,
   Hash,
   Heart,
@@ -94,6 +95,8 @@ type TreeNote = {
   /** Plain-text preview (card view). */
   snippet?: string;
   tags?: string[];
+  /** Public share token: the row shows a globe. */
+  share?: string;
 };
 
 type TreeNode = {
@@ -142,7 +145,7 @@ const isCoarsePointer =
   window.matchMedia("(pointer: coarse)").matches;
 
 function buildTree(
-  notes: { id: string; title: string; path: string; updatedAt?: string; createdAt?: string; snippet?: string; tags?: string[] }[],
+  notes: { id: string; title: string; path: string; updatedAt?: string; createdAt?: string; snippet?: string; tags?: string[]; share?: string }[],
   folders: { path: string; name: string; label?: string; icon?: string }[],
 ): TreeNode {
   const root = emptyTree();
@@ -184,6 +187,7 @@ function buildTree(
       createdAt: n.createdAt,
       snippet: n.snippet,
       tags: n.tags,
+      share: n.share,
     });
   }
   return root;
@@ -2080,18 +2084,29 @@ function NoteItem(
               }}
             />
           ) : (
-            <button
-              type="button"
-              onDoubleClick={() => canEdit && setRenaming({ id: note.id, value: note.title })}
-              className="tree-row-title min-w-0 truncate text-left"
-              style={{
-                fontSize: touch ? 15 : 13,
-                fontWeight: active ? undefined : cards ? 500 : 400,
-                color: active ? undefined : "var(--foreground)",
-              }}
-            >
-              {note.title || "Untitled"}
-            </button>
+            <span className="flex min-w-0 items-center gap-1.5">
+              <button
+                type="button"
+                onDoubleClick={() => canEdit && setRenaming({ id: note.id, value: note.title })}
+                className="tree-row-title min-w-0 truncate text-left"
+                style={{
+                  fontSize: touch ? 15 : 13,
+                  fontWeight: active ? undefined : cards ? 500 : 400,
+                  color: active ? undefined : "var(--foreground)",
+                }}
+              >
+                {note.title || "Untitled"}
+              </button>
+              {note.share && (
+                <Globe
+                  className={touch ? "h-3.5 w-3.5 shrink-0" : "h-3 w-3 shrink-0"}
+                  style={{ color: "var(--muted-foreground)" }}
+                  aria-label="Shared publicly"
+                >
+                  <title>Shared publicly</title>
+                </Globe>
+              )}
+            </span>
           )}
           {/* Card view: a preview and when it was last edited, plus tags. */}
           {cards && !isRenaming && (

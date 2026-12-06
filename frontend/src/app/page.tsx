@@ -192,6 +192,9 @@ function AppShell() {
     window.addEventListener("nexote:toggle-sidebar", onToggle);
     window.addEventListener("nexote:open-palette", onOpenPalette);
     window.addEventListener("nexote:open-settings", onOpenSettings);
+    // A settings page opened a note (Settings › Sharing).
+    const onCloseSettings = () => setSettingsOpen(false);
+    window.addEventListener("nexote:close-settings", onCloseSettings);
     window.addEventListener("nexote:select-view", onSelectView as EventListener);
     window.addEventListener("nexote:select-tag", onSelectTag as EventListener);
     window.addEventListener(OPEN_COLLECTION_EVENT, onOpenCollection);
@@ -203,6 +206,7 @@ function AppShell() {
       window.removeEventListener("nexote:toggle-sidebar", onToggle);
       window.removeEventListener("nexote:open-palette", onOpenPalette);
       window.removeEventListener("nexote:open-settings", onOpenSettings);
+      window.removeEventListener("nexote:close-settings", onCloseSettings);
       window.removeEventListener("nexote:select-view", onSelectView as EventListener);
       window.removeEventListener("nexote:select-tag", onSelectTag as EventListener);
       window.removeEventListener(OPEN_COLLECTION_EVENT, onOpenCollection);
