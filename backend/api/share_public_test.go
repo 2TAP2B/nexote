@@ -21,7 +21,7 @@ func TestPublicShareServesTheNote(t *testing.T) {
 	space, vault := e.space(alice, "Alice")
 	id := e.createNote(vault, token, "Trip plan")
 	rec := e.do("PUT", "/api/vaults/"+vault+"/notes/"+id, token, map[string]any{
-		"body": "## Trip plan\n\nPack light. Photo:\n\n![map](/api/vaults/" + vault + "/images/map-abc123.png)\n\n![other](/api/vaults/" + vault + "/images/elsewhere/x.png)\n\n![cdn](https://cdn.example.com/hero.jpg)",
+		"body": "## Trip plan\n\nPack light. Photo:\n\n![map](/api/vaults/" + vault + "/images/map-abc123.png)\n\n![other](/api/vaults/" + vault + "/images/elsewhere/x.png)\n\n![cdn](https://cdn.example.com/hero.jpg)\n\n![1.00](https://cdn.example.com/sized.jpg)",
 	})
 	e.expect(rec, http.StatusOK, "body with images")
 
@@ -75,6 +75,10 @@ func TestPublicShareServesTheNote(t *testing.T) {
 	// page's policy lets the browser load it.
 	if !strings.Contains(rec.Body.String(), `<img src="https://cdn.example.com/hero.jpg" alt="cdn">`) {
 		t.Error("page misses the linked image")
+	}
+	// An older editor's size in the alt ("1.00") is no alt text.
+	if !strings.Contains(rec.Body.String(), `<img src="https://cdn.example.com/sized.jpg" alt="">`) {
+		t.Error("the editor's size shows as alt text")
 	}
 	if csp := rec.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "img-src 'self' data: https:;") || !strings.Contains(csp, "default-src 'none'") {
 		t.Errorf("CSP blocks linked images or lost its default: %q", csp)

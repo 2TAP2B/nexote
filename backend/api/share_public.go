@@ -208,14 +208,19 @@ func (h *Handler) publicShareImage(w http.ResponseWriter, r *http.Request) {
 }
 
 // sharedMarkdown is the note's body as the page shows and copies it: the
-// title heading dropped (the page shows the title itself) and the private
-// image URLs rewritten to the public route.
+// title heading dropped (the page shows the title itself), the private
+// image URLs rewritten to the public route, and the editor's image sizes
+// ("1.00") taken out of the alt texts, where older versions wrote them.
 func sharedMarkdown(token, title, body string) string {
 	if line, rest, found := strings.Cut(body, "\n"); found && strings.TrimSpace(line) == "# "+title {
 		body = strings.TrimLeft(rest, "\n")
 	}
+	body = ratioAlt.ReplaceAllString(body, "![](")
 	return sharedImageURL.ReplaceAllString(body, "/pub/"+token+"/images/")
 }
+
+// ratioAlt matches an image whose alt is the editor's size (two decimals).
+var ratioAlt = regexp.MustCompile(`!\[\d+\.\d{2}\]\(`)
 
 // readingMinutes estimates the reading time (200 words a minute, at least 1).
 func readingMinutes(body string) int {

@@ -89,6 +89,7 @@ import { inlineCodeTypingPlugin, startInlineCode } from "./editor/inlineCode";
 import { CALLOUT_INSERT_TYPES, calloutIconSvg, calloutLabel, calloutPlugins, insertCalloutCommand, type CalloutType } from "./editor/callout";
 import { highlightPlugins, highlightSchema, toggleHighlightCommand } from "./editor/highlight";
 import { insertPdfCommand, pdfFiles, pdfPlugins, pdfSchema } from "./editor/pdfEmbed";
+import { imageBlockAltSchema } from "./editor/imageBlock";
 import { wikilinkPlugins } from "./editor/wikilink";
 import { useVisualViewport } from "./mobile/useVirtualKeyboardInset";
 
@@ -1789,6 +1790,9 @@ const MilkdownEditor = forwardRef<MilkdownEditorHandle, MilkdownEditorProps>(
       crepe.editor.use(highlightPlugins);
       // Embedded PDFs (pasted/dropped files: handlePaste/handleDrop above).
       crepe.editor.use(pdfPlugins);
+      // Images alone in a paragraph: Crepe's block, but alt text survives
+      // (its own schema writes the display size into the alt).
+      crepe.editor.use(imageBlockAltSchema);
       // "Code" at a bare caret: typing there becomes inline code.
       crepe.editor.use($prose(() => inlineCodeTypingPlugin));
       // "@" / "[[" note picker.

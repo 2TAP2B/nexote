@@ -116,6 +116,8 @@ On mobile, a toolbar sits above the keyboard with the same buttons. See [Mobile 
 
 Paste an image from the clipboard, use the image block's upload button, or the image button on mobile. The file is stored next to the note, in the note's folder (the vault root for notes without a folder), and the note references it with a markdown image link. When a note moves to another folder or vault, its images move with it.
 
+Images from other sites work too: `![A diagram of the setup](https://cdn.example.com/diagram.png)`. The text in the brackets (the alt text, read out by screen readers and shown when the image can't load) is kept as you wrote it. An image you resize in the editor and that has no alt text stores its size there instead (for example `![0.50](…)`), as the editor always did; with an alt text, the alt text wins and the image shows at full size again after reloading.
+
 ## PDFs
 
 Embed a PDF with the PDF button in the toolbar, **PDF** in the `/` menu, or by pasting or dropping a PDF file into the note. Like images, the file is stored next to the note and moves with it; PDFs can be up to 50 MB (images up to 20 MB).
