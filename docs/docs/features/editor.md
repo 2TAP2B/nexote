@@ -175,6 +175,10 @@ The buttons above the tree, from left to right:
 
 The tree follows the open note: opening a note (from search, a link or the dashboard) opens its folders so it is visible. Sort order, card view and which folders are open are remembered per device; folders with the same name in different vaults open and close independently.
 
+### Pinning notes
+
+Right-click a note (long press on a phone or tablet) and choose **Pin to top**: the note moves to the top of its folder — or of the vault's top level — above the other notes, whatever the sort order, and shows a small pin after its title. Several pinned notes keep the sort order among themselves. **Unpin** puts it back in line. Folders still come first. The pin is stored in the note's frontmatter (`pinned: true`), so it shows on every device and for everyone in a shared space.
+
 ### Icons and colors
 
 Notes and folders can carry an icon and a color, anywhere in the tree, the vault's top level included. Right-click a note or folder (long press on a phone or tablet) and choose **Icon and color…**:

@@ -30,6 +30,8 @@ import {
   MessagesSquare,
   Music,
   Palette,
+  Pin,
+  PinOff,
   Settings2,
   Shield,
   Square,
@@ -111,6 +113,8 @@ type TreeNote = {
   tags?: string[];
   /** Public share token: the row shows a globe. */
   share?: string;
+  /** Pinned to the top of its folder. */
+  pinned?: boolean;
 };
 
 type TreeNode = {
@@ -131,12 +135,17 @@ export const TREE_SORT_LABELS: Record<TreeSort, string> = {
   created: "Created",
 };
 
-/** Note order within a folder (Settings: tree sort). Folders always come
- *  first, A–Z. Deterministic, so refreshes never reorder rows. */
+/** Note order within a folder (Settings: tree sort): pinned notes first,
+ *  then by the sort setting. Folders always come first, A–Z.
+ *  Deterministic, so refreshes never reorder rows. */
 function noteOrder(sort: TreeSort): (a: TreeNote, b: TreeNote) => number {
-  if (sort === "created") return (a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? "") || byName(a.title, b.title);
-  if (sort === "modified") return (a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? "") || byName(a.title, b.title);
-  return (a, b) => byName(a.title, b.title);
+  const bySort: (a: TreeNote, b: TreeNote) => number =
+    sort === "created"
+      ? (a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? "") || byName(a.title, b.title)
+      : sort === "modified"
+        ? (a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? "") || byName(a.title, b.title)
+        : (a, b) => byName(a.title, b.title);
+  return (a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || bySort(a, b);
 }
 
 /** Notes in a folder and all its subfolders. */
@@ -159,7 +168,7 @@ const isCoarsePointer =
   window.matchMedia("(pointer: coarse)").matches;
 
 function buildTree(
-  notes: { id: string; title: string; path: string; updatedAt?: string; createdAt?: string; snippet?: string; tags?: string[]; share?: string }[],
+  notes: { id: string; title: string; path: string; updatedAt?: string; createdAt?: string; snippet?: string; tags?: string[]; share?: string; pinned?: boolean }[],
   folders: { path: string; name: string; label?: string; icon?: string }[],
 ): TreeNode {
   const root = emptyTree();
@@ -202,6 +211,7 @@ function buildTree(
       snippet: n.snippet,
       tags: n.tags,
       share: n.share,
+      pinned: n.pinned,
     });
   }
   return root;
@@ -1956,6 +1966,7 @@ function NoteItem(
   const isShortcut = shortcuts.has(note.id);
   const isSelected = treeSelectedNav === `note:${note.id}`;
   const canEdit = useCanEdit().canEditNote(note.id);
+  const { setNotePinned } = useNotes();
 
   return (
     <li>
@@ -2015,6 +2026,13 @@ function NoteItem(
               icon: <Bookmark className="h-4 w-4" />,
               onClick: () => onBookmark(note.id),
             },
+            ...(canEdit
+              ? [{
+                  label: note.pinned ? "Unpin" : "Pin to top",
+                  icon: note.pinned ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />,
+                  onClick: () => void setNotePinned(note.id, !note.pinned),
+                }]
+              : []),
             ...(noteDecor && canEdit
               ? [{
                   label: "Icon and color…",
@@ -2114,6 +2132,15 @@ function NoteItem(
                 {note.title || "Untitled"}
               </button>
               <LabelDot color={noteDecor?.(note.id)?.color} touch={touch} />
+              {note.pinned && (
+                <Pin
+                  className={touch ? "h-3.5 w-3.5 shrink-0" : "h-3 w-3 shrink-0"}
+                  style={{ color: "var(--muted-foreground)" }}
+                  aria-label="Pinned"
+                >
+                  <title>Pinned to the top</title>
+                </Pin>
+              )}
               {note.share && (
                 <Globe
                   className={touch ? "h-3.5 w-3.5 shrink-0" : "h-3 w-3 shrink-0"}

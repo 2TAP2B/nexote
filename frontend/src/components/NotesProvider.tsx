@@ -214,6 +214,8 @@ type NotesContextValue = {
   setNoteIcon: (id: string, icon: string | null) => Promise<void>;
   /** A label color for the note's tree row; null clears it. */
   setNoteColor: (id: string, color: string | null) => Promise<void>;
+  /** Pins a note to the top of its folder (or vault root) in the tree. */
+  setNotePinned: (id: string, pinned: boolean) => Promise<void>;
   forceSave: () => Promise<void>;
   setDraft: (draft: Draft) => void;
   refresh: () => Promise<void>;
@@ -2309,17 +2311,18 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
     await save(activeId, draftRef.current);
   }, [save, activeId]);
 
-  // Set (or clear, with null) a note's frontmatter icon or label color.
-  // Routes to the journal store for journal notes, otherwise to the owning
-  // vault. The backend preserves title/body on meta-only updates, so no
-  // draft is needed.
+  // Set (or clear, with null) a note's frontmatter icon or label color, or
+  // pin it to the top of its folder in the tree. Routes to the journal
+  // store for journal notes, otherwise to the owning vault. The backend
+  // preserves title/body on meta-only updates, so no draft is needed.
   const decorateNote = useCallback(
-    async (id: string, patch: { icon?: string | null; color?: string | null }) => {
+    async (id: string, patch: { icon?: string | null; color?: string | null; pinned?: boolean }) => {
       // What the lists show: absent = none.
-      const shown: { icon?: string; color?: string } = {};
+      const shown: { icon?: string; color?: string; pinned?: boolean } = {};
       if ("icon" in patch) shown.icon = patch.icon ?? undefined;
       if ("color" in patch) shown.color = patch.color ?? undefined;
-      // The server clears a field with "", not null.
+      if ("pinned" in patch) shown.pinned = patch.pinned || undefined;
+      // The server clears a text field with "", not null.
       const input = Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, v ?? ""]));
       try {
         if (journalIdsRef.current.has(id)) {
@@ -2346,6 +2349,7 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
   );
   const setNoteIcon = useCallback((id: string, icon: string | null) => decorateNote(id, { icon }), [decorateNote]);
   const setNoteColor = useCallback((id: string, color: string | null) => decorateNote(id, { color }), [decorateNote]);
+  const setNotePinned = useCallback((id: string, pinned: boolean) => decorateNote(id, { pinned }), [decorateNote]);
 
   const activeNote =
     activeId && activeId !== DASHBOARD_ID
@@ -2514,6 +2518,7 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
       toggleShortcut,
       setNoteIcon,
       setNoteColor,
+      setNotePinned,
       forceSave,
       setDraft,
       refresh,
@@ -2597,6 +2602,7 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
       toggleShortcut,
       setNoteIcon,
       setNoteColor,
+      setNotePinned,
       forceSave,
       setDraft,
       refresh,

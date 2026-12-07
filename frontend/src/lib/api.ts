@@ -674,7 +674,7 @@ export const api = {
     request<Note>(`/api/journal/notes/${id}`),
   journalUpdate: (
     id: string,
-    input: { title?: string; body?: string; icon?: string | null; color?: string | null },
+    input: { title?: string; body?: string; icon?: string | null; color?: string | null; pinned?: boolean },
   ) =>
     request<Note>(`/api/journal/notes/${id}`, {
       method: "PUT",
