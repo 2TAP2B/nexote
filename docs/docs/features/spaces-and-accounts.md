@@ -60,6 +60,8 @@ A space is a workspace with its own vaults, collections and members. The desktop
 
 Your journal and the [Notepad](./quick-notes) (by default) are personal: they belong to your account, not to a space, and are the same in every space.
 
+A [shared tag](./quick-notes.md#sharing-threads-by-tag) shows up as a space named after it (`#garden`) with a **Threads** vault holding the tag's threads. Deleting that space (or **Stop sharing** in Settings › Sharing) gives its threads back to the person who shared the tag instead of deleting them.
+
 ### Space roles
 
 | Role | Can do |

@@ -822,6 +822,15 @@ func (h *Handler) SyncPutNote(userID, deviceID, scope string, note SyncNote, exp
 		return SyncNoteInfo{}, err
 	}
 	h.publishSyncNote(userID, deviceID, scope, doc.Meta.ID, doc.Meta.UpdatedAt)
+	// A thread the phone tagged with a shared tag moves into the share here;
+	// the next sync sees it gone from this scope and present in the share's.
+	if doc.Meta.Type == threadType && h.localUserID == "" {
+		if u, err := h.Accounts.User(userID); err == nil {
+			if _, err := h.routeThread(&u, scope, doc); err != nil {
+				log.Printf("route thread %s: %v", doc.Meta.ID, err)
+			}
+		}
+	}
 	return noteInfo(doc), nil
 }
 

@@ -519,6 +519,41 @@ func MoveNote(srcStore *Store, noteId string, dstStore *Store, dstVaultId string
 	return newDoc, nil
 }
 
+// MoveNoteKeepID moves a note to another store keeping its id, dates and
+// meta — the same note in a new place (a thread entering or leaving a
+// shared tag, api/threadshares.go), so open views, links and sync bases
+// still find it by id. Images move along like in MoveNote. The target must
+// not hold the id yet.
+func MoveNoteKeepID(srcStore *Store, noteId string, dstStore *Store, dstVaultId, dstPath string) (Document, error) {
+	doc, err := srcStore.Get(noteId)
+	if err != nil {
+		return Document{}, err
+	}
+	if _, err := dstStore.Get(noteId); err == nil {
+		return Document{}, ErrExists
+	}
+	doc.Meta.Path = sanitizePath(dstPath)
+	migrated, err := srcStore.MigrateImagesTo(doc.Body, dstStore, dstVaultId)
+	if err != nil {
+		return Document{}, err
+	}
+	doc.Body = migrated
+	dstStore.writeMu.Lock()
+	err = dstStore.write(doc)
+	dstStore.writeMu.Unlock()
+	if err != nil {
+		return Document{}, err
+	}
+	dstStore.afterWrite()
+	if err := srcStore.deleteNote(noteId, false); err != nil {
+		return Document{}, err
+	}
+	return doc, nil
+}
+
+// NormalizeTag is a tag as notes store it: no leading #, lowercase.
+func NormalizeTag(tag string) string { return normalizeTag(tag) }
+
 // Bookmarks returns the user's bookmarks for the given vault ID.
 func (r *VaultRegistry) Bookmarks(id, userID string) (*Bookmarks, error) {
 	vault, err := r.Get(id)

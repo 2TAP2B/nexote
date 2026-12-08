@@ -28,7 +28,7 @@ import { useSwipeToClose } from "@/components/threads/useSwipeToClose";
 import { useAndroidBack, useAndroidBackFallback } from "@/lib/android-back";
 import { api } from "@/lib/api";
 import { DASHBOARD_ID, useNotes } from "@/lib/notes-context";
-import { OPEN_THREAD_EVENT, isThreadMeta } from "@/lib/threads";
+import { OPEN_THREAD_EVENT, THREAD_MOVED_EVENT, isThreadMeta } from "@/lib/threads";
 
 import MobileBottomPill from "./MobileBottomPill";
 import MobileNoteView from "./MobileNoteView";
@@ -280,6 +280,13 @@ export default function MobileApp() {
       blurPagerField();
       setOpenThreadRef(ref);
     };
+    // The open thread moved (shared tag): follow it, or close it when it
+    // went where this user can't read it.
+    const onThreadMoved = (e: Event) => {
+      const d = (e as CustomEvent<{ id: string; from: string; to: string | null }>).detail;
+      setOpenThreadRef((prev) => (prev?.id !== d?.id ? prev : d.to ? { ...prev, vaultId: d.to } : null));
+    };
+    window.addEventListener(THREAD_MOVED_EVENT, onThreadMoved);
     // Quick notes live in the dashboard's right pane ("toc" slot).
     const onOpenQuickNotes = () => {
       blurPagerField();
@@ -314,6 +321,7 @@ export default function MobileApp() {
       window.removeEventListener(OPEN_COLLECTION_EVENT, onOpenCollection);
       window.removeEventListener(OPEN_THREAD_EVENT, onOpenThread);
       window.removeEventListener(OPEN_QUICK_NOTES_EVENT, onOpenQuickNotes);
+      window.removeEventListener(THREAD_MOVED_EVENT, onThreadMoved);
       window.removeEventListener(NEW_COLLECTION_EVENT, onNewCollection);
     };
   }, []);

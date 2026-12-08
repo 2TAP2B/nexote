@@ -45,7 +45,7 @@ import { api } from "@/lib/api";
 import { isAndroidApp } from "@/lib/app-info";
 import { DASHBOARD_ID, NotesProvider, useNotes, type TreeSort } from "@/lib/notes-context";
 import { pickShell, type Shell } from "@/lib/shell";
-import { OPEN_THREAD_EVENT } from "@/lib/threads";
+import { OPEN_THREAD_EVENT, THREAD_MOVED_EVENT } from "@/lib/threads";
 
 type MainView =
   | { kind: "quick" }
@@ -185,6 +185,17 @@ function AppShell() {
       }));
     };
     const onOpenQuickNotes = () => setMainView({ kind: "quick" });
+    // The open thread moved (shared tag): follow it, or leave it when it
+    // went where this user can't read it.
+    const onThreadMoved = (e: Event) => {
+      const d = (e as CustomEvent<{ id: string; from: string; to: string | null }>).detail;
+      setMainView((prev) => {
+        if (prev?.kind !== "thread" || prev.id !== d?.id) return prev;
+        if (!d.to) return prev.fromQuick ? { kind: "quick" } : null;
+        return { ...prev, vaultId: d.to };
+      });
+    };
+    window.addEventListener(THREAD_MOVED_EVENT, onThreadMoved);
     const onOpenCollection = (e: Event) => {
       const id = collectionIdFrom(e);
       if (id) setMainView({ kind: "collection", id });
@@ -212,6 +223,7 @@ function AppShell() {
       window.removeEventListener(OPEN_COLLECTION_EVENT, onOpenCollection);
       window.removeEventListener(OPEN_THREAD_EVENT, onOpenThread);
       window.removeEventListener(OPEN_QUICK_NOTES_EVENT, onOpenQuickNotes);
+      window.removeEventListener(THREAD_MOVED_EVENT, onThreadMoved);
       window.removeEventListener(NEW_COLLECTION_EVENT, onNewCollection);
     };
   }, []);

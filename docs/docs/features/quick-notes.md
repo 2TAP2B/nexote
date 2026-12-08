@@ -136,6 +136,21 @@ In a thread, the arrow at the bottom right jumps to the latest post.
 
 Write `#tags` in memos and replies. A thread's tags are the tags of all its posts. Tapping a tag in the quick notes filters the stream to memos and threads with that tag. Notes and threads share their tags: the sidebar's **Tags** view counts both, and a tag lists its notes and then its threads (a thread opens in the thread view). Tapping a tag inside a thread opens the Tags view on that tag.
 
+### Sharing threads by tag
+
+On a server with more than one account you can share threads with other people by hashtag. In a thread's menu (**More** / ⋯) choose **Share by tag…**, pick one of the thread's tags (or type another one) and tick the people to share it with, then **Share**. From then on:
+
+- Every thread of yours with that tag is shared: the people you added see it in their quick notes, the Threads view and the dashboard, and can post, comment, mark and pin like you.
+- Anyone in the tag can share one of their own threads by writing the tag in a post. The thread joins the share right away ("“Seeds” is now shared through its tag").
+- A thread that loses the tag (the post with it is edited or deleted) leaves the share and goes back to the person who shares the tag. If that's someone else, it disappears from your view.
+- Threads keep their links, history and images when they join or leave.
+
+Behind the scenes a shared tag is a space of its own named after the tag (`#garden`). Its members are editors. Only threads move: threads in your personal Notepad location or in a space only you are in. Threads in a space you already share with others stay where they are.
+
+**Settings › Sharing › Shared tags** lists the tags you share and the ones shared with you. As the person sharing, **Manage people** adds or removes members, and **Stop sharing** brings every thread with the tag back to your own threads, including the ones others started. Nothing is deleted. Members can **Leave**: the tag's threads, including the ones they started, stay with the people still in it.
+
+Shared tags are created on the web. In the Android app they arrive like any shared space and work the same way, including writing the tag in a post.
+
 ### Threads view
 
 The sidebar's **Threads** view (ribbon icon on desktop, sidebar strip on phones) lists all threads: pinned ones first, then open threads by most recent activity, solved ones last. A search field, the tags of all threads, the priorities in use and a **Solved** chip (turn it off to hide solved threads) filter the list; the filter chips stay on one line, which you swipe sideways on a phone or scroll with the mouse wheel on desktop. Every thread's menu also has **Hide done & solved** / **Show done & solved**, the same switch as the chip and remembered per device: solved threads leave the Threads view and the quick notes stream, and inside an open thread the posts marked done (✅) are hidden, with a "N done posts hidden · Show" button at the top. It shows every thread you have, wherever it was written: in your personal store and in any vault, so threads started on your phone show on the desktop too, even if each device keeps its Notepad somewhere else. Clicking a thread opens it: on desktop in a panel beside the note, on phones full screen. Threads also show up in the quick notes stream and the command palette's search, but not in **Recent** or the dashboard's recently edited notes. **Settings › Features › Sidebar › Threads** hides the view.

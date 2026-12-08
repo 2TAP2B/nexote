@@ -1,9 +1,10 @@
 "use client";
 
-import { ArrowDownWideNarrow, Check, ChevronLeft, CircleCheck, Clock, Copy, MessageSquareReply, MoreHorizontal, Pencil, Pin, Trash2, X } from "lucide-react";
+import { ArrowDownWideNarrow, Check, ChevronLeft, CircleCheck, Clock, Copy, Hash, MessageSquareReply, MoreHorizontal, Pencil, Pin, Trash2, X } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 
 import { useAndroidBack } from "@/lib/android-back";
+import { isAndroidApp } from "@/lib/app-info";
 import { copyText } from "@/lib/clipboard";
 import { makeSnippet } from "@/lib/note-utils";
 import { splitMemo } from "@/lib/notepad";
@@ -43,6 +44,7 @@ import { doneVisibilitySection, markSections, threadMarkSections } from "./threa
 import { useHideDoneTopics, useSortByPriority } from "./useHideDoneTopics";
 import { errorText, useMemoDraft } from "./useMemoDraft";
 import { useNoteRefs } from "./useNoteRefs";
+import { ShareTagDialog } from "./ShareTagDialog";
 
 // The chat view of one thread (phone overlay, desktop main area): its posts
 // like a messenger conversation, the first one being the thread's start, each
@@ -356,6 +358,8 @@ function ThreadPane({ vaultId, id, variant, onClose }: Props) {
   // The standard delete confirmation (bottom sheet on touch, card on desktop),
   // like notes and collections.
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // "Share by tag…" (server build: the app's engine has no shared tags).
+  const [shareOpen, setShareOpen] = useState(false);
   const removeThread = () => {
     if (thread) setConfirmDelete(true);
   };
@@ -526,6 +530,9 @@ function ThreadPane({ vaultId, id, variant, onClose }: Props) {
             icon: byPriority ? <Clock size={19} /> : <ArrowDownWideNarrow size={19} />,
             onClick: toggleByPriority,
           },
+          ...(isAndroidApp
+            ? []
+            : [{ label: "Share by tag…", icon: <Hash size={19} />, onClick: () => setShareOpen(true) }]),
         ],
       ]
     : [];
@@ -1101,6 +1108,9 @@ function ThreadPane({ vaultId, id, variant, onClose }: Props) {
             onConfirm={() => void doRemoveThread()}
             onClose={() => setConfirmDelete(false)}
           />
+        )}
+        {shareOpen && thread && (
+          <ShareTagDialog thread={thread} touch={mobile} onClose={() => setShareOpen(false)} />
         )}
 
         <div className={"shrink-0 " + column}>

@@ -1333,3 +1333,50 @@ func TestRevokedTokenStopsSyncing(t *testing.T) {
 		t.Errorf("SyncNowWait after revocation: %v", err)
 	}
 }
+
+// Ben shares #projectx with the paired user. A thread the phone writes
+// with that tag in its personal store reaches the server, which moves it
+// into Ben's share; the next sync takes it out of the phone's personal
+// store and into its copy of the share — same id, nothing lost, both sides
+// in step.
+func TestThreadTaggedOnThePhoneMovesIntoItsShare(t *testing.T) {
+	w := newWorld(t)
+	w.sync()
+	ben := w.addUser("ben", "Ben")
+	var share struct {
+		SpaceID string `json:"spaceId"`
+	}
+	ben.call("POST", "/api/thread-shares", map[string]any{"tag": "projectx", "members": []string{w.server.user}}, &share)
+	vaults, err := w.server.h.Registry.ListSpace(share.SpaceID)
+	if err != nil || len(vaults) == 0 {
+		t.Fatalf("share vaults: %v %v", vaults, err)
+	}
+	shareVault := vaults[0].ID
+	w.sync()
+
+	var out struct {
+		ID string `json:"id"`
+	}
+	w.phone.call("POST", "/api/vaults/home/notes", map[string]string{
+		"title": "Phone idea", "path": "Threads", "type": "thread",
+		"body": "## Phone idea\n\n### 2026-12-08 10:00\n\nDraft #projectx\n",
+	}, &out)
+	w.sync()
+	if _, ok := w.server.note(shareVault, out.ID); !ok {
+		t.Fatal("the server didn't move the tagged thread into the share")
+	}
+	if _, ok := w.server.note("home", out.ID); ok {
+		t.Fatal("the thread is still in the server's personal store")
+	}
+	w.sync()
+	if _, ok := w.phone.note("home", out.ID); ok {
+		t.Error("the thread is still in the phone's personal store")
+	}
+	if _, ok := w.phone.note(shareVault, out.ID); !ok {
+		t.Error("the thread didn't reach the phone's copy of the share")
+	}
+	// The phone dropped the emptied "Threads" folder with the note; folders
+	// follow in the next run.
+	w.sync()
+	w.expectInSync()
+}

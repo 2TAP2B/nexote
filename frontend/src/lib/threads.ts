@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 
+import { showNotice } from "@/components/NoticeToast";
 import { api, type Note, type NoteMeta } from "./api";
 import { localDateKey, makeSnippet } from "./note-utils";
-import { memoTitle, splitMemo, type NotepadLocation } from "./notepad";
+import { HOME_VAULT, memoTitle, splitMemo, type NotepadLocation } from "./notepad";
 
 // Threads: a quick note that grew replies. Each thread is its own note
 // (type "thread") in a "Threads" folder next to the Notepad, so it has its
@@ -34,6 +35,9 @@ export const NOTE_CHANGE_EVENT = "nexote:note-change";
 export const TREE_CHANGE_EVENT = "nexote:tree-change";
 /** Opens a thread in the thread view (detail: `{ vaultId, id }`). */
 export const OPEN_THREAD_EVENT = "nexote:open-thread";
+/** A thread moved to another vault (shared tag): detail `{ id, from, to }`,
+ *  `to` null when the user can't follow it (back with its owner). */
+export const THREAD_MOVED_EVENT = "nexote:thread-moved";
 
 /** A post's marks, written after its time: "### 2026-11-19 09:14 📌 P2 ✅". */
 export type PostFlags = {
@@ -495,6 +499,36 @@ export function syncThreads(vaultId: string, metas: Pick<NoteMeta, "id" | "type"
 
 // --- Writes ------------------------------------------------------------------
 
+/**
+ * After a save the server may have moved the thread (it got or lost a
+ * shared tag): put it where it lives now and tell the views showing it.
+ * Moved "home" = back with the share's owner, whose personal store that may
+ * not be: the view then closes unless the thread is readable there.
+ */
+async function followMove(fromVault: string, note: Note): Promise<Thread> {
+  const to = note.movedTo;
+  if (!to || to === fromVault) return toThread(fromVault, note);
+  dropThread(fromVault, note.id);
+  notifyChanged(fromVault);
+  let reachable = true;
+  if (to === HOME_VAULT) reachable = await api.get(to, note.id).then(() => true, () => false);
+  if (reachable) {
+    applyThreadNote(to, note);
+    notifyChanged(to);
+  }
+  window.dispatchEvent(
+    new CustomEvent(THREAD_MOVED_EVENT, { detail: { id: note.id, from: fromVault, to: reachable ? to : null } }),
+  );
+  showNotice(
+    to === HOME_VAULT
+      ? reachable
+        ? `“${note.title}” is no longer shared: it's back in your own threads.`
+        : `“${note.title}” is no longer shared: it went back to the person who shares the tag.`
+      : `“${note.title}” is now shared through its tag.`,
+  );
+  return toThread(to, note);
+}
+
 /** Starts a thread from posts (the first one names it). */
 export async function createThread(loc: NotepadLocation, posts: PostRef[]): Promise<Thread> {
   const title = threadTitleFor(posts[0]);
@@ -506,7 +540,7 @@ export async function createThread(loc: NotepadLocation, posts: PostRef[]): Prom
   });
   applyThreadNote(loc.vaultId, note);
   notifyChanged(loc.vaultId);
-  return toThread(loc.vaultId, note);
+  return followMove(loc.vaultId, note);
 }
 
 /**
@@ -524,7 +558,7 @@ export async function mutateThread(
   const saved = await api.update(ref.vaultId, ref.id, { title: title ?? note.title, body: next });
   applyThreadNote(ref.vaultId, saved);
   notifyChanged(ref.vaultId);
-  return toThread(ref.vaultId, saved);
+  return followMove(ref.vaultId, saved);
 }
 
 export async function renameThread(ref: Pick<Thread, "vaultId" | "id">, title: string): Promise<Thread> {
@@ -546,7 +580,7 @@ export async function setThreadMeta(
   });
   applyThreadNote(ref.vaultId, saved);
   notifyChanged(ref.vaultId);
-  return toThread(ref.vaultId, saved);
+  return followMove(ref.vaultId, saved);
 }
 
 export async function deleteThread(ref: Pick<Thread, "vaultId" | "id">): Promise<void> {

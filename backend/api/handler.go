@@ -215,6 +215,9 @@ func (h *Handler) Routes() http.Handler {
 	// Overview of public shares (Settings › Sharing) and ending one by token.
 	mux.HandleFunc("GET /api/shares", h.listShares)
 	mux.HandleFunc("DELETE /api/shares/{token}", h.stopShare)
+	// Shared tags: threads shared by hashtag (threadshares.go).
+	mux.HandleFunc("GET /api/thread-shares", h.serverOnly(h.listThreadShares))
+	mux.HandleFunc("POST /api/thread-shares", h.serverOnly(h.createThreadShare))
 	pub := http.NewServeMux()
 	pub.HandleFunc("GET /pub/{token}", h.publicSharePage)
 	pub.HandleFunc("GET /pub/{token}/images/{path...}", h.publicShareImage)
@@ -791,8 +794,13 @@ func (h *Handler) createNote(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	h.publishTree(r, r.PathValue("vaultId"))
-	writeJSON(w, http.StatusCreated, toPayload(doc))
+	p := toPayload(doc)
+	// A thread created with a shared tag goes straight into the share.
+	if p.MovedTo, err = h.routeThread(currentUser(r), vaultID, doc); err != nil {
+		log.Printf("route thread %s: %v", doc.Meta.ID, err)
+	}
+	h.publishTree(r, vaultID)
+	writeJSON(w, http.StatusCreated, p)
 }
 
 func (h *Handler) copyNote(w http.ResponseWriter, r *http.Request) {
@@ -887,7 +895,12 @@ func (h *Handler) updateNote(w http.ResponseWriter, r *http.Request) {
 	if beforeErr != nil || listVisibleChange(before.Meta, doc.Meta) {
 		h.publishTree(r, vaultID)
 	}
-	writeJSON(w, http.StatusOK, toPayload(doc))
+	p := toPayload(doc)
+	// A thread that got or lost a shared tag moves (threadshares.go).
+	if p.MovedTo, err = h.routeThread(currentUser(r), vaultID, doc); err != nil {
+		log.Printf("route thread %s: %v", id, err)
+	}
+	writeJSON(w, http.StatusOK, p)
 }
 
 // listVisibleChange reports whether an update changed what note lists show
@@ -1379,6 +1392,9 @@ type Payload struct {
 	Priority   int               `json:"priority,omitempty"`
 	Status     string            `json:"status,omitempty"`
 	Share      string            `json:"share,omitempty"`
+	// MovedTo: the vault the note moved to right after this save (a thread
+	// entering or leaving a shared tag); the client follows it there.
+	MovedTo string `json:"movedTo,omitempty"`
 }
 
 func toPayload(d notes.Document) Payload {

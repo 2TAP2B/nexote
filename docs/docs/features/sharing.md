@@ -30,6 +30,8 @@ Admins also get **All shares on this server**: the list then includes notes shar
 
 The link points at your server's public share address (see below), or at the address you open Nexote at. In the Android app the entry appears when the phone is paired with a server — the link leads there, not to the phone, and works once the note has synced.
 
+The same page also lists **Shared tags**: quick-notes threads shared with other accounts by hashtag (not public). See [Sharing threads by tag](./quick-notes.md#sharing-threads-by-tag).
+
 ## Shares on a public domain, the app on a private one
 
 Nexote is normally private (a LAN, a VPN, or behind a login). The share pages live under `/pub/` and need no login, so they can be served on their own public domain while the app stays private. The recommended setup uses two Traefik routers on the same container:

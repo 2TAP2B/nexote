@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -150,8 +151,15 @@ func (h *Handler) deleteSpace(w http.ResponseWriter, r *http.Request) {
 }
 
 // removeSpace deletes a space with all its vaults, notes and collection
-// definitions (the route and sync both use it).
+// definitions (the route and sync both use it). A shared tag hands its
+// threads back to its owner first (server only; the engine's copies are
+// ordinary shared spaces).
 func (h *Handler) removeSpace(space notes.Space) error {
+	if space.ThreadTag != "" && h.localUserID == "" {
+		if err := h.returnSharedThreads(space); err != nil {
+			return fmt.Errorf("keep the threads of #%s: %w", space.ThreadTag, err)
+		}
+	}
 	vaults, err := h.Registry.ListSpace(space.ID)
 	if err != nil {
 		return err

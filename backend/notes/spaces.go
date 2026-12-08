@@ -54,6 +54,10 @@ type Space struct {
 	// user, with their role on the server (editor or viewer), so every
 	// role check treats it like on the server; it has no local owner.
 	Shared *SharedSpace `json:"shared,omitempty"`
+	// ThreadTag makes the space a shared tag (api/threadshares.go): the
+	// owner's and members' quick-notes threads carrying #ThreadTag live in
+	// its vault, so its members see and write them. "" = an ordinary space.
+	ThreadTag string `json:"threadTag,omitempty"`
 }
 
 // SharedSpace is what a device knows about the people of a space shared
@@ -388,6 +392,14 @@ func (r *SpaceRegistry) Delete(id string) error {
 		return ErrNotFound
 	}
 	return r.save(next)
+}
+
+// SetThreadTag marks the space as the shared tag `tag` ("" = ordinary).
+func (r *SpaceRegistry) SetThreadTag(id, tag string) (Space, error) {
+	return r.mutate(id, func(s *Space) error {
+		s.ThreadTag = tag
+		return nil
+	})
 }
 
 // mutate applies fn to a copy of the space and saves it unless the change

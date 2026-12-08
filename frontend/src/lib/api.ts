@@ -33,6 +33,22 @@ export type NoteMeta = {
 
 export type Note = NoteMeta & {
   body: string;
+  /** Set right after a save that moved the note to another vault (a
+   *  thread entering or leaving a shared tag): it lives there now. */
+  movedTo?: string;
+};
+
+/** A shared tag (threads shared by hashtag) the user is in. */
+export type ThreadShare = {
+  spaceId: string;
+  /** Where the tag's threads live. */
+  vaultId: string;
+  tag: string;
+  role: SpaceRole;
+  owner: string;
+  members: SpaceMember[];
+  /** Create only: how many of your threads joined. */
+  moved?: number;
 };
 
 export type NoteInput = {
@@ -1061,6 +1077,14 @@ export const api = {
   removeMember: (id: string, userId: string) =>
     request<void>(accountPath(`/api/spaces/${id}/members/${userId}`), json("DELETE")),
   leaveSpace: (id: string) => request<void>(accountPath(`/api/spaces/${id}/members/me`), json("DELETE")),
+
+  // --- Shared tags: quick-notes threads shared by hashtag (server build) ---
+  /** The shared tags the user is in. */
+  listThreadShares: () => request<{ shares: ThreadShare[] }>("/api/thread-shares"),
+  /** Shares #tag with accounts (as editors), reusing the caller's own share
+   *  of it; the caller's threads with the tag move into it. */
+  createThreadShare: (tag: string, members: string[]) =>
+    request<ThreadShare>("/api/thread-shares", json("POST", { tag, members })),
 };
 
 export type MetadataConfig = {
