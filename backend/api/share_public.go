@@ -336,7 +336,8 @@ type publicPageData struct {
 // The page is self-contained (inline styles and one small inline script, no
 // external assets): the public proxy has nothing else to serve. Without
 // JavaScript it still reads fine; the script adds the copy buttons, the
-// theme toggle, heading anchors and the reading progress.
+// theme toggle, heading anchors, the reading progress and, bottom right, the
+// table of contents and back to top.
 var publicPageTemplate = template.Must(template.New("share").Parse(`<!doctype html>
 <html lang="en">
 <head>
@@ -433,6 +434,32 @@ var publicPageTemplate = template.Must(template.New("share").Parse(`<!doctype ht
     transition: opacity .2s, transform .2s;
   }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  /* Bottom right: the table of contents (2+ headings) above back to top
+     (once scrolled); the contents open as a panel above the buttons. */
+  .fab { position: fixed; right: max(1rem, env(safe-area-inset-right)); bottom: max(1rem, env(safe-area-inset-bottom)); z-index: 15; display: flex; flex-direction: column; align-items: flex-end; gap: .6rem; }
+  .fab-btn {
+    width: 2.9rem; height: 2.9rem; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; padding: 0;
+    border: 1px solid var(--border); background: var(--bg); color: var(--fg); box-shadow: var(--shadow); cursor: pointer;
+    transition: opacity .2s, transform .2s, background .15s, color .15s;
+  }
+  .fab-btn:hover, .fab-btn[aria-expanded="true"] { background: var(--surface); color: var(--accent-strong); }
+  .fab-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .fab-btn svg { width: 19px; height: 19px; }
+  .fab-btn[hidden] { display: none; }
+  #top-btn { opacity: 0; transform: translateY(.5rem); pointer-events: none; }
+  .scrolled #top-btn { opacity: 1; transform: none; pointer-events: auto; }
+  .toc {
+    position: fixed; right: max(1rem, env(safe-area-inset-right)); bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 6.9rem); z-index: 16;
+    width: min(20rem, calc(100vw - 2rem)); max-height: min(60vh, 30rem); overflow-y: auto; overscroll-behavior: contain; padding: .45rem;
+    background: var(--bg); border: 1px solid var(--border); border-radius: .9rem; box-shadow: var(--shadow);
+    opacity: 0; visibility: hidden; transform: translateY(.5rem) scale(.98); transform-origin: 100% 100%; transition: opacity .18s, transform .18s, visibility .18s;
+  }
+  .toc.open { opacity: 1; visibility: visible; transform: none; }
+  .toc-head { font-size: .7rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); padding: .4rem .65rem .35rem; }
+  .toc a { display: block; padding: .42rem .65rem; border-radius: .5rem; color: var(--muted); text-decoration: none; font-size: .88rem; line-height: 1.35; }
+  .toc a:hover { background: var(--surface); color: var(--fg); }
+  .toc a.active { color: var(--accent-strong); background: var(--accent-soft); font-weight: 600; }
+  .toc a.l1 { padding-left: 1.4rem; } .toc a.l2 { padding-left: 2.15rem; } .toc a.l3 { padding-left: 2.9rem; }
   main { max-width: 48rem; margin: 0 auto; padding: 3rem 1.25rem 5rem; }
   .kicker { display: inline-flex; align-items: center; gap: .4rem; font-size: .75rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); background: var(--accent-soft); padding: .25rem .6rem; border-radius: 999px; }
   h1.title { font-size: clamp(1.9rem, 4.5vw, 2.6rem); line-height: 1.15; letter-spacing: -.02em; margin: .9rem 0 .6rem; }
@@ -487,12 +514,12 @@ var publicPageTemplate = template.Must(template.New("share").Parse(`<!doctype ht
   th { background: var(--surface); font-weight: 600; }
   tr:last-child td { border-bottom: 0; }
   hr { border: 0; height: 1px; background: var(--border); margin: 2.5em 0; }
-  footer.foot { max-width: 48rem; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; color: var(--faint); font-size: .82rem; display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem 1rem; border-top: 1px solid var(--border); }
+  footer.foot { max-width: 48rem; margin: 0 auto; padding: 1.5rem 1.25rem 5.5rem; color: var(--faint); font-size: .82rem; display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem 1rem; border-top: 1px solid var(--border); }
   footer.foot span { white-space: nowrap; }
   footer.foot a { color: inherit; }
   .copying .anchor, .copying .code-copy { display: none !important; }
   @media print {
-    header.bar, .progress, .toast, .code-copy, .anchor { display: none !important; }
+    header.bar, .progress, .toast, .code-copy, .anchor, .fab, .toc { display: none !important; }
     main { padding-top: 0; }
     body { background: #fff; color: #000; }
   }
@@ -555,6 +582,18 @@ var publicPageTemplate = template.Must(template.New("share").Parse(`<!doctype ht
   <span>Shared with Nexote</span>
   <span>Read-only · updated {{.Updated}}</span>
 </footer>
+<nav class="toc" id="toc" aria-label="Contents">
+  <div class="toc-head">Contents</div>
+  <div id="toc-list"></div>
+</nav>
+<div class="fab">
+  <button class="fab-btn" type="button" id="toc-btn" hidden aria-controls="toc" aria-expanded="false" title="Contents" aria-label="Contents">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+  </button>
+  <button class="fab-btn" type="button" id="top-btn" title="Back to the top" aria-label="Back to the top">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7M12 19V5"/></svg>
+  </button>
+</div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <textarea id="markdown" hidden readonly>{{.Markdown}}</textarea>
 <template id="html"><h1>{{.Title}}</h1>
@@ -604,9 +643,9 @@ var publicPageTemplate = template.Must(template.New("share").Parse(`<!doctype ht
   // Copy menu.
   var menu = document.getElementById("copy-menu"), copyBtn = document.getElementById("copy-btn");
   function setOpen(open) { menu.classList.toggle("open", open); copyBtn.setAttribute("aria-expanded", String(open)); }
-  copyBtn.addEventListener("click", function (e) { e.stopPropagation(); setOpen(!menu.classList.contains("open")); });
-  document.addEventListener("click", function () { setOpen(false); });
-  document.addEventListener("keydown", function (e) { if (e.key === "Escape") setOpen(false); });
+  copyBtn.addEventListener("click", function (e) { e.stopPropagation(); setToc(false); setOpen(!menu.classList.contains("open")); });
+  document.addEventListener("click", function () { setOpen(false); setToc(false); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") { setOpen(false); setToc(false); } });
   var title = document.querySelector("h1.title").textContent;
   var content = document.getElementById("content");
   menu.querySelectorAll("[data-copy]").forEach(function (b) {
@@ -643,6 +682,36 @@ var publicPageTemplate = template.Must(template.New("share").Parse(`<!doctype ht
     var w = document.createElement("div"); w.className = "table-wrap";
     t.parentNode.insertBefore(w, t); w.appendChild(t);
   });
+  // Table of contents (2+ headings), built before the # anchors go in.
+  var heads = Array.prototype.slice.call(content.querySelectorAll("h1[id],h2[id],h3[id],h4[id]"));
+  var toc = document.getElementById("toc"), tocBtn = document.getElementById("toc-btn"), tocList = document.getElementById("toc-list");
+  var tocLinks = [];
+  function setToc(open) {
+    if (!tocLinks.length) return;
+    toc.classList.toggle("open", open); tocBtn.setAttribute("aria-expanded", String(open));
+    var active = open && tocList.querySelector(".active");
+    if (active) active.scrollIntoView({ block: "nearest" });
+  }
+  if (heads.length >= 2) {
+    var topLevel = Math.min.apply(null, heads.map(function (h) { return +h.tagName.charAt(1); }));
+    heads.forEach(function (h) {
+      var a = document.createElement("a");
+      a.href = "#" + h.id; a.textContent = h.textContent.trim(); a.className = "l" + (+h.tagName.charAt(1) - topLevel);
+      a.addEventListener("click", function (e) {
+        e.preventDefault(); setToc(false);
+        h.scrollIntoView({ behavior: "smooth", block: "start" });
+        history.replaceState(null, "", "#" + h.id);
+      });
+      tocList.appendChild(a); tocLinks.push(a);
+    });
+    tocBtn.hidden = false;
+    tocBtn.addEventListener("click", function (e) { e.stopPropagation(); setOpen(false); setToc(!toc.classList.contains("open")); });
+    toc.addEventListener("click", function (e) { e.stopPropagation(); });
+  }
+  document.getElementById("top-btn").addEventListener("click", function () {
+    setToc(false);
+    scrollTo({ top: 0, behavior: "smooth" });
+  });
   // Headings: a # link to share a section.
   content.querySelectorAll("h1[id],h2[id],h3[id],h4[id]").forEach(function (h) {
     var a = document.createElement("a");
@@ -659,6 +728,11 @@ var publicPageTemplate = template.Must(template.New("share").Parse(`<!doctype ht
     bar.style.transform = "scaleX(" + (max > 0 ? Math.min(1, scrollY / max) : 0) + ")";
     var gone = bigTitle.getBoundingClientRect().bottom < barInner.getBoundingClientRect().bottom;
     header.classList.toggle("show-title", gone);
+    // Back to top once a screen down; the section in view is marked in the contents.
+    document.body.classList.toggle("scrolled", scrollY > innerHeight * 0.6);
+    var line = header.getBoundingClientRect().bottom + 24, current = -1;
+    for (var i = 0; i < heads.length && heads[i].getBoundingClientRect().top <= line; i++) current = i;
+    tocLinks.forEach(function (a, i) { a.classList.toggle("active", i === current); });
   }
   addEventListener("scroll", progress, { passive: true }); addEventListener("resize", progress); progress();
   document.getElementById("bar-title").addEventListener("click", function (e) {

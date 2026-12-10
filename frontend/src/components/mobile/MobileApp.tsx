@@ -62,7 +62,7 @@ export default function MobileApp() {
     noteVaultMap,
     allVaultData,
   } = useNotes();
-  const { canEditSpace } = useCanEdit();
+  const { canEditSpace, canEditNote } = useCanEdit();
   const { remote } = useAuth();
 
   // --- Screen / overlay state ---
@@ -510,17 +510,20 @@ export default function MobileApp() {
                   setShareOpen(true);
                 }
           }
+          // Like the desktop note menu: editors of the note, on the web and
+          // in the Android app once it is paired with a server.
           canShareNote={Boolean(
             activeNote &&
               !isJournalNote(activeNote.id) &&
               !isThreadMeta(activeNote) &&
-              remote !== null,
+              canEditNote(activeNote.id) &&
+              (!isAndroidApp || remote !== null),
           )}
         />
       )}
 
       {shareOpen && activeNote && (
-        <ShareDialog noteId={activeNote.id} onClose={() => setShareOpen(false)} />
+        <ShareDialog noteId={activeNote.id} touch onClose={() => setShareOpen(false)} />
       )}
 
       {historyOpen && activeNote && (

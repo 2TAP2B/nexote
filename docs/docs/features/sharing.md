@@ -4,7 +4,7 @@ A note can be shared publicly: anyone with the link reads it in the browser — 
 
 ## Sharing a note
 
-Open the note's ⋯ menu (long-press on the phone) and choose **Share publicly…**:
+Open the note's ⋯ menu and choose **Share publicly…**. This works the same on desktop, in the phone and tablet web app (the note's ⋯ menu at the top right; the dialog opens as a bottom sheet) and in the Android app once it is paired with a server:
 
 - **Create public link** turns the share on and copies the link.
 - **New link** retires the current one and makes a new one — use it when a link was sent somewhere it shouldn't have been.
@@ -16,6 +16,7 @@ The page shows the note as it is now, with its images, in a clean reading layout
 - **Copy** (top right) copies the note as plain text, as Markdown (headings, lists and links kept; image links point at the share), as HTML code (clean markup to paste into a blog, a CMS or an email template: headings, lists, tables, links, images with full addresses, callouts as `<blockquote class="callout …">`, code as `<pre><code class="language-…">` without the page's colors), or the page's link. Every code block has its own copy button.
 - The **sun/moon** button switches between light and dark; the choice is remembered in that browser, otherwise the page follows the system setting.
 - The bar with **Copy** and the theme switch stays at the top while you scroll; once the title has scrolled away, it shows as a small second line under the bar (tap it to jump back to the top). Headings get a `#` link on hover to point someone at a section; a thin bar at the top shows how far you've read. Printing leaves out the buttons.
+- Two round buttons sit at the bottom right, on computers and phones alike. **Contents** (shown when the note has at least two headings) opens the table of contents above the buttons: the section you're reading is highlighted, and tapping an entry scrolls there and puts the section in the address. **Back to the top** appears once you've scrolled down a screen. Escape or a tap outside closes the contents.
 - Images show whether they are uploaded to Nexote or linked from elsewhere over HTTPS (a CDN, an image host: `![](https://…)`). Apart from such images the page loads nothing from other sites and has no tracking; when a reader opens it, linked images are fetched from their site, which doesn't learn the share's address. A strict content security policy allows only the page's own small built-in script; search engines are asked not to index it.
 
 Who can share: editors of the note's vault. A link works while the note exists and the share is on; deleting the note (it lands in the trash) or turning the share off takes the page down.

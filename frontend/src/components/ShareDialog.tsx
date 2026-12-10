@@ -26,7 +26,16 @@ function originOf(url: string): string | null {
  * publicly…" (web, and the Android app when it is paired with a server —
  * the link points at the server, not the phone).
  */
-export default function ShareDialog({ noteId, onClose }: { noteId: string; onClose: () => void }) {
+export default function ShareDialog({
+  noteId,
+  touch = false,
+  onClose,
+}: {
+  noteId: string;
+  /** The touch shell: a bottom sheet instead of the desktop card. */
+  touch?: boolean;
+  onClose: () => void;
+}) {
   const { notesById, refreshNoteBody, noteVaultMap } = useNotes();
   const note = notesById[noteId];
   const [token, setToken] = useState(note?.share ?? "");
@@ -90,7 +99,7 @@ export default function ShareDialog({ noteId, onClose }: { noteId: string; onClo
   };
 
   return (
-    <ResponsiveDialog touch={false} title="Share publicly" onClose={onClose}>
+    <ResponsiveDialog touch={touch} title="Share publicly" onClose={onClose}>
       <div className="flex flex-col gap-3 text-sm">
         <p className="flex items-start gap-2 text-[13px] leading-snug text-muted-foreground">
           <Globe className="mt-0.5 h-4 w-4 shrink-0" />
