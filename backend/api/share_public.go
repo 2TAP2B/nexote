@@ -391,11 +391,19 @@ var publicPageTemplate = template.Must(template.New("share").Parse(`<!doctype ht
      under the bar (grid 0fr → 1fr animates the height). */
   .bar-title { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .22s ease; }
   .bar-title > div { min-height: 0; overflow: hidden; }
+  .bar-title-row { max-width: 48rem; margin: 0 auto; padding: .1rem 1.25rem .45rem; }
   .bar-title a {
-    display: block; max-width: 48rem; margin: 0 auto; padding: 0 1.25rem .55rem; color: var(--fg); text-decoration: none;
-    font-weight: 650; font-size: .95rem; letter-spacing: -.01em; line-height: 1.35;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; transform: translateY(-.3rem); transition: opacity .2s, transform .2s;
+    display: inline-flex; align-items: center; gap: .3rem; max-width: calc(100% + .5rem); margin-left: -.5rem; padding: .15rem .5rem; border-radius: .5rem;
+    color: var(--fg); text-decoration: none; font-weight: 650; font-size: .95rem; letter-spacing: -.01em; line-height: 1.35;
+    opacity: 0; transform: translateY(-.3rem); transition: opacity .2s, transform .2s, background .15s;
   }
+  .bar-title a span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .bar-title a:hover, .bar-title a[aria-expanded="true"] { background: var(--surface); }
+  .bar-title a:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  /* With a table of contents the title opens it (chevron); without, it goes back to the top. */
+  .bar-title .chev { display: none; width: 15px; height: 15px; flex: none; color: var(--muted); transition: transform .2s; }
+  .has-toc .bar-title .chev { display: block; }
+  .bar-title a[aria-expanded="true"] .chev { transform: rotate(180deg); }
   .show-title .bar-title { grid-template-rows: 1fr; }
   .show-title .bar-title a { opacity: 1; transform: none; }
   .brand { display: flex; align-items: center; gap: .5rem; font-weight: 600; font-size: .9rem; color: var(--fg); min-width: 0; }
@@ -455,6 +463,9 @@ var publicPageTemplate = template.Must(template.New("share").Parse(`<!doctype ht
     opacity: 0; visibility: hidden; transform: translateY(.5rem) scale(.98); transform-origin: 100% 100%; transition: opacity .18s, transform .18s, visibility .18s;
   }
   .toc.open { opacity: 1; visibility: visible; transform: none; }
+  /* Opened from the title in the bar: hangs below the bar (top/left set by the script). */
+  .toc.at-top { bottom: auto; transform: translateY(-.4rem) scale(.98); transform-origin: 0 0; max-height: min(65vh, 30rem); }
+  .toc.at-top.open { transform: none; }
   .toc-head { font-size: .7rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); padding: .4rem .65rem .35rem; }
   .toc a { display: block; padding: .42rem .65rem; border-radius: .5rem; color: var(--muted); text-decoration: none; font-size: .88rem; line-height: 1.35; }
   .toc a:hover { background: var(--surface); color: var(--fg); }
@@ -516,7 +527,8 @@ var publicPageTemplate = template.Must(template.New("share").Parse(`<!doctype ht
   hr { border: 0; height: 1px; background: var(--border); margin: 2.5em 0; }
   footer.foot { max-width: 48rem; margin: 0 auto; padding: 1.5rem 1.25rem 5.5rem; color: var(--faint); font-size: .82rem; display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem 1rem; border-top: 1px solid var(--border); }
   footer.foot span { white-space: nowrap; }
-  footer.foot a { color: inherit; }
+  footer.foot a { color: inherit; text-decoration: none; }
+  footer.foot a:hover { color: var(--fg); text-decoration: underline; }
   .copying .anchor, .copying .code-copy { display: none !important; }
   @media print {
     header.bar, .progress, .toast, .code-copy, .anchor, .fab, .toc { display: none !important; }
@@ -565,7 +577,7 @@ var publicPageTemplate = template.Must(template.New("share").Parse(`<!doctype ht
       </button>
     </div>
   </div>
-  <div class="bar-title" aria-hidden="true"><div><a href="#" id="bar-title" tabindex="-1" title="Back to the top">{{.Title}}</a></div></div>
+  <div class="bar-title"><div><div class="bar-title-row"><a href="#" id="bar-title" tabindex="-1" aria-hidden="true" aria-controls="toc" aria-expanded="false" title="Back to the top"><span>{{.Title}}</span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></a></div></div></div>
 </header>
 <main>
   <span class="kicker">Shared note</span>
@@ -579,7 +591,7 @@ var publicPageTemplate = template.Must(template.New("share").Parse(`<!doctype ht
   </article>
 </main>
 <footer class="foot">
-  <span>Shared with Nexote</span>
+  <span>Shared with Nexote · <a href="https://github.com/2tap2b/nexote" target="_blank" rel="noopener">GitHub</a> · <a href="https://2tap2b.github.io/nexote/" target="_blank" rel="noopener">Docs</a></span>
   <span>Read-only · updated {{.Updated}}</span>
 </footer>
 <nav class="toc" id="toc" aria-label="Contents">
@@ -685,13 +697,28 @@ var publicPageTemplate = template.Must(template.New("share").Parse(`<!doctype ht
   // Table of contents (2+ headings), built before the # anchors go in.
   var heads = Array.prototype.slice.call(content.querySelectorAll("h1[id],h2[id],h3[id],h4[id]"));
   var toc = document.getElementById("toc"), tocBtn = document.getElementById("toc-btn"), tocList = document.getElementById("toc-list");
+  var barTitle = document.getElementById("bar-title");
   var tocLinks = [];
-  function setToc(open) {
+  // fromTitle: opened from the title in the bar, so it hangs below the bar;
+  // else above the bottom-right buttons.
+  function setToc(open, fromTitle) {
     if (!tocLinks.length) return;
-    toc.classList.toggle("open", open); tocBtn.setAttribute("aria-expanded", String(open));
+    if (open) {
+      toc.classList.toggle("at-top", !!fromTitle);
+      if (fromTitle) {
+        var r = barTitle.getBoundingClientRect();
+        toc.style.top = Math.round(header.getBoundingClientRect().bottom + 8) + "px";
+        toc.style.left = Math.round(Math.max(16, Math.min(r.left, innerWidth - toc.offsetWidth - 16))) + "px";
+        toc.style.right = "auto";
+      } else toc.style.top = toc.style.left = toc.style.right = "";
+    }
+    toc.classList.toggle("open", open);
+    tocBtn.setAttribute("aria-expanded", String(open && !fromTitle));
+    barTitle.setAttribute("aria-expanded", String(open && !!fromTitle));
     var active = open && tocList.querySelector(".active");
     if (active) active.scrollIntoView({ block: "nearest" });
   }
+  function tocOpenAtTop() { return toc.classList.contains("open") && toc.classList.contains("at-top"); }
   if (heads.length >= 2) {
     var topLevel = Math.min.apply(null, heads.map(function (h) { return +h.tagName.charAt(1); }));
     heads.forEach(function (h) {
@@ -705,7 +732,11 @@ var publicPageTemplate = template.Must(template.New("share").Parse(`<!doctype ht
       tocList.appendChild(a); tocLinks.push(a);
     });
     tocBtn.hidden = false;
-    tocBtn.addEventListener("click", function (e) { e.stopPropagation(); setOpen(false); setToc(!toc.classList.contains("open")); });
+    document.body.classList.add("has-toc"); barTitle.title = "Contents";
+    tocBtn.addEventListener("click", function (e) {
+      e.stopPropagation(); setOpen(false);
+      setToc(!(toc.classList.contains("open") && !toc.classList.contains("at-top")));
+    });
     toc.addEventListener("click", function (e) { e.stopPropagation(); });
   }
   document.getElementById("top-btn").addEventListener("click", function () {
@@ -728,6 +759,9 @@ var publicPageTemplate = template.Must(template.New("share").Parse(`<!doctype ht
     bar.style.transform = "scaleX(" + (max > 0 ? Math.min(1, scrollY / max) : 0) + ")";
     var gone = bigTitle.getBoundingClientRect().bottom < barInner.getBoundingClientRect().bottom;
     header.classList.toggle("show-title", gone);
+    barTitle.tabIndex = gone ? 0 : -1; barTitle.setAttribute("aria-hidden", String(!gone));
+    // The title's contents go with the title.
+    if (!gone && tocOpenAtTop()) setToc(false);
     // Back to top once a screen down; the section in view is marked in the contents.
     document.body.classList.toggle("scrolled", scrollY > innerHeight * 0.6);
     var line = header.getBoundingClientRect().bottom + 24, current = -1;
@@ -735,9 +769,10 @@ var publicPageTemplate = template.Must(template.New("share").Parse(`<!doctype ht
     tocLinks.forEach(function (a, i) { a.classList.toggle("active", i === current); });
   }
   addEventListener("scroll", progress, { passive: true }); addEventListener("resize", progress); progress();
-  document.getElementById("bar-title").addEventListener("click", function (e) {
-    e.preventDefault();
-    scrollTo({ top: 0, behavior: "smooth" });
+  barTitle.addEventListener("click", function (e) {
+    e.preventDefault(); e.stopPropagation(); setOpen(false);
+    if (tocLinks.length) setToc(!tocOpenAtTop(), true);
+    else scrollTo({ top: 0, behavior: "smooth" });
   });
 })();
 </script>
