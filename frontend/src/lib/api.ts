@@ -598,45 +598,69 @@ let listsGeneration = 0;
 // and only while nothing was written. A path this start doesn't need costs
 // one cheap request to the engine on the phone.
 const START_READS_KEY = "nexote:start-reads";
-const START_WINDOW_MS = 4000;
-const MAX_START_READS = 40;
+const START_WINDOW_MS = 6000;
+const MAX_START_READS = 80;
 const startReads: string[] = [];
 let startReadsOpen = false;
-const prefetched = new Map<string, Promise<Response | null>>();
+// Until the window closes or something is written, every read of a path
+// takes its prefetched answer (the start reads some paths twice).
+const prefetched = new Map<string, Promise<BatchResult | null>>();
 const prefetchGeneration = listsGeneration;
 
 function recordStartRead(path: string) {
   if (startReadsOpen && !startReads.includes(path) && startReads.length < MAX_START_READS) startReads.push(path);
 }
 
+/** The start is done (the page shows its data): what was read so far is
+ *  what the next start prefetches; later reads (background tabs, …) aren't. */
+export function endStartReads(): void {
+  if (!startReadsOpen) return;
+  startReadsOpen = false;
+  try {
+    localStorage.setItem(START_READS_KEY, JSON.stringify(startReads));
+  } catch {
+    // storage full or off: the next start just doesn't prefetch
+  }
+}
+
 async function takePrefetched(path: string): Promise<Response | null> {
   const early = prefetched.get(path);
-  if (!early) return null;
-  prefetched.delete(path);
-  return listsGeneration === prefetchGeneration ? early : null;
+  if (!early || listsGeneration !== prefetchGeneration) return null;
+  const hit = await early;
+  if (!hit || hit.status === 400) return null;
+  const empty = hit.status === 204 || hit.status === 304;
+  return new Response(empty ? null : hit.body, { status: hit.status, headers: { "Content-Type": "application/json" } });
 }
+
+type BatchResult = { path: string; status: number; body: string };
 
 if (isAndroidApp && typeof window !== "undefined") {
   startReadsOpen = true;
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(START_READS_KEY) ?? "[]");
-    if (Array.isArray(saved)) {
-      for (const path of saved) {
-        if (typeof path !== "string" || !path.startsWith("/api/") || path.startsWith("/api/events")) continue;
-        prefetched.set(path, fetch(path, { headers: { "Content-Type": "application/json" } }).catch(() => null));
-      }
+    const paths = Array.isArray(saved)
+      ? saved.filter((p): p is string => typeof p === "string" && p.startsWith("/api/") && !p.startsWith("/api/events"))
+      : [];
+    if (paths.length > 0) {
+      // One request for all of them (the engine's /api/local/batch): one by
+      // one they would queue behind the WebView's six connections per host.
+      const batch: Promise<Map<string, BatchResult> | null> = fetch("/api/local/batch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ paths }),
+      })
+        .then((res) => (res.ok ? (res.json() as Promise<{ results?: BatchResult[] }>) : null))
+        .then((out) => (out?.results ? new Map(out.results.map((r) => [r.path, r])) : null))
+        .catch(() => null);
+      for (const path of paths) prefetched.set(path, batch.then((results) => results?.get(path) ?? null));
     }
   } catch {
     // no list yet, or an unreadable one: this start records a new one
   }
+  // Unused answers go; a start that never got ready still saves its list.
   window.setTimeout(() => {
-    startReadsOpen = false;
     prefetched.clear();
-    try {
-      localStorage.setItem(START_READS_KEY, JSON.stringify(startReads));
-    } catch {
-      // storage full or off: the next start just doesn't prefetch
-    }
+    endStartReads();
   }, START_WINDOW_MS);
 }
 

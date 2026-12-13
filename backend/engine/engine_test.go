@@ -111,6 +111,34 @@ func TestSecretHeaderSetsTheCookie(t *testing.T) {
 	}
 }
 
+// The start-up batch answers each path like a GET of its own, refuses
+// anything outside the API, and needs the secret like everything else.
+func TestBatchAnswersEachPathLikeAGet(t *testing.T) {
+	e := startEngine(t, t.TempDir())
+	body := `{"paths":["/api/auth/status","/api/vaults","/api/events","/","/api/local/batch"]}`
+	expectStatus(t, request(t, e, "POST", "/api/local/batch", "", body, nil), http.StatusForbidden, "batch without the secret")
+	res := request(t, e, "POST", "/api/local/batch", testSecret, body, nil)
+	expectStatus(t, res, http.StatusOK, "batch")
+	var out struct {
+		Results []struct {
+			Path   string
+			Status int
+			Body   string
+		}
+	}
+	if err := json.Unmarshal([]byte(res.body), &out); err != nil || len(out.Results) != 5 {
+		t.Fatalf("batch answer %s (%v)", res.body, err)
+	}
+	for i, want := range []int{http.StatusOK, http.StatusOK, http.StatusBadRequest, http.StatusBadRequest, http.StatusBadRequest} {
+		if r := out.Results[i]; r.Status != want {
+			t.Errorf("%s: status %d, want %d", r.Path, r.Status, want)
+		}
+	}
+	if single := get(t, e, "/api/vaults"); out.Results[1].Body != single.body {
+		t.Errorf("batched /api/vaults %q, a GET %q", out.Results[1].Body, single.body)
+	}
+}
+
 func TestStaticExportRoutes(t *testing.T) {
 	e := startEngine(t, t.TempDir())
 

@@ -20,6 +20,7 @@
 
 import { useSyncExternalStore } from "react";
 
+import { endStartReads } from "./api";
 import { isAndroidApp } from "./app-info";
 import { markAppMounted, pageTimeline, parseStartReport, type StartReport } from "./startup-timing";
 
@@ -193,6 +194,7 @@ export function startAndroidBridge(): void {
 export function markAndroidReady(options: { startsOnDashboard: boolean }): void {
   readyWanted = true;
   startsOnDashboard = options.startsOnDashboard;
+  endStartReads();
   if (!bridge || readySent) return;
   readySent = true;
   bridge.postMessage(JSON.stringify({ type: "ready", timing: pageTimeline(), startsOnDashboard }));

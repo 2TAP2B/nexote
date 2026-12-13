@@ -38,6 +38,8 @@ type Draft = { title: string; body: string };
 // "X is editing" heartbeats while typing: one per this interval per note.
 // Receivers show the name a bit longer than the interval (EditingNow).
 const PRESENCE_EVERY_MS = 8000;
+// After the start, open tabs other than the active one get their bodies.
+const BACKGROUND_TABS_DELAY_MS = 1500;
 
 // When note bodies were last requested for the offline copy (per page load).
 let lastBodyPrecache = 0;
@@ -227,6 +229,8 @@ type NotesContextValue = {
   // Multi-vault data for the advanced tree
   allVaultData: Record<string, { notes: NoteMeta[]; folders: FolderMeta[] }>;
   journalNotes: NoteMeta[];
+  /** Note titles by id from the lists, for notes whose body isn't loaded. */
+  noteTitles: Record<string, string>;
   // Tags
   tagsByVault: Record<string, TagCount[]>;
   refreshTags: (vaultId: string) => Promise<void>;
@@ -598,6 +602,16 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
     }
     return map;
   }, [allVaultData]);
+  // Titles from the lists (every vault + the journal): tabs show them before
+  // their bodies are loaded.
+  const noteTitles = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const data of Object.values(allVaultData)) {
+      for (const n of data.notes ?? []) map[n.id] = n.title;
+    }
+    for (const n of journalNotes) map[n.id] = n.title;
+    return map;
+  }, [allVaultData, journalNotes]);
   const noteVaultMapRef = useRef<Record<string, string>>(noteVaultMap);
   useEffect(() => {
     noteVaultMapRef.current = noteVaultMap;
@@ -654,10 +668,14 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
       if (activeToRestore !== DASHBOARD_ID) {
         const journalIds = journalIdsRef.current;
         try {
+          // Without a known vault (journal list not in yet) the membership
+          // effect below loads it; never ask a vault that isn't one.
           const note = journalIds.has(activeToRestore)
             ? await api.journalGet(activeToRestore)
-            : await api.get(activeVaultId ?? "", activeToRestore);
-          setNotesById((prev) => ({ ...prev, [activeToRestore]: note }));
+            : activeVaultId
+              ? await api.get(activeVaultId, activeToRestore)
+              : null;
+          if (note) setNotesById((prev) => ({ ...prev, [activeToRestore]: note }));
         } catch {
           // note may live in another vault; will be resolved once vault data
           // loads via the membership effect below
@@ -919,35 +937,55 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allVaults, spaces]);
 
-  // Once every vault's membership is known, fetch the bodies of any open tabs
-  // that aren't cached yet (the active note was fetched immediately; these are
-  // the other, non-active tabs). Resolves each tab's owning vault via the map.
+  // Once every vault's membership is known, fetch the bodies of open tabs
+  // that aren't cached yet. The active tab right away; the others (often
+  // dozens of old daily notes) only once the start is done and a few at a
+  // time, so they don't queue in front of what the start needs. Tab titles
+  // come from the lists meanwhile (noteTitle).
+  const tabLoadsRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     if (!restoredTabs || !activeVaultId) return;
     const missing = openTabs.filter(
-      (id) => id !== DASHBOARD_ID && !notesById[id],
+      (id) => id !== DASHBOARD_ID && !notesById[id] && !tabLoadsRef.current.has(id),
     );
     if (missing.length === 0) return;
-    (async () => {
-      const loaded: Record<string, Note> = {};
-      await Promise.all(
-        missing.map(async (id) => {
-          try {
-            const vaultId = noteVaultMap[id];
-            loaded[id] = vaultId
-              ? await api.get(vaultId, id)
-              : await api.journalGet(id);
-          } catch {
-            // skip notes that fail to load
+    const load = async (id: string) => {
+      tabLoadsRef.current.add(id);
+      try {
+        const vaultId = noteVaultMap[id];
+        const note = vaultId ? await api.get(vaultId, id) : await api.journalGet(id);
+        setNotesById((prev) => ({ ...prev, [id]: note }));
+      } catch {
+        // skip notes that fail to load
+      } finally {
+        tabLoadsRef.current.delete(id);
+      }
+    };
+    if (missing.includes(activeId ?? "")) void load(activeId!);
+    const rest = missing.filter((id) => id !== activeId);
+    if (rest.length === 0 || loading) return;
+    rest.forEach((id) => tabLoadsRef.current.add(id));
+    let fired = false;
+    const timer = window.setTimeout(() => {
+      fired = true;
+      const queue = [...rest];
+      rest.forEach((id) => tabLoadsRef.current.delete(id));
+      void Promise.all(
+        Array.from({ length: 3 }, async () => {
+          for (let id = queue.shift(); id; id = queue.shift()) {
+            if (!notesByIdRef.current[id]) await load(id);
           }
         }),
       );
-      if (Object.keys(loaded).length > 0) {
-        setNotesById((prev) => ({ ...prev, ...loaded }));
-      }
-    })();
+    }, BACKGROUND_TABS_DELAY_MS);
+    // A newer list arrived before the timer: the next run schedules again.
+    return () => {
+      if (fired) return;
+      window.clearTimeout(timer);
+      rest.forEach((id) => tabLoadsRef.current.delete(id));
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allVaultData, restoredTabs]);
+  }, [allVaultData, restoredTabs, loading]);
 
   const switchVault = useCallback((id: string) => {
     setActiveVaultId(id);
@@ -1318,10 +1356,12 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
       const vaultId = noteVaultMap[id] ?? activeVaultId;
       if (openTabs.includes(id)) {
         setActiveId(id);
-        pushNoteUrl(id, vaultId, journalIdsRef.current.has(id));
-        if (vaultId && !notesById[id]) {
+        const journal = journalIdsRef.current.has(id);
+        pushNoteUrl(id, vaultId, journal);
+        // Background tabs load after the start: this one may not be in yet.
+        if ((journal || vaultId) && !notesById[id]) {
           try {
-            const note = await api.get(vaultId, id);
+            const note = journal || !vaultId ? await api.journalGet(id) : await api.get(vaultId, id);
             setNotesById((prev) => ({ ...prev, [id]: note }));
           } catch (e) {
             setError(e instanceof Error ? e.message : "Failed to load note");
@@ -2527,6 +2567,7 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
       renameNote,
       allVaultData: shownVaultData,
       journalNotes,
+      noteTitles,
       tagsByVault,
       refreshTags,
       removeTagFromNote,
@@ -2611,6 +2652,7 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
       renameNote,
       shownVaultData,
       journalNotes,
+      noteTitles,
       tagsByVault,
       refreshTags,
       removeTagFromNote,

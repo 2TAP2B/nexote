@@ -14,7 +14,7 @@ type Props = {
 // a document icon + title; the active tab has an indigo border. Close × on
 // each card; "+" and "Done" in the bottom bar.
 export default function MobileTabSwitcher({ onClose, onNewTab }: Props) {
-  const { openTabs, activeId, notesById, openTab, closeTab } = useNotes();
+  const { openTabs, activeId, notesById, noteTitles, openTab, closeTab } = useNotes();
   useAndroidBack(onClose);
 
   const handleClose = (id: string) => {
@@ -37,7 +37,7 @@ export default function MobileTabSwitcher({ onClose, onNewTab }: Props) {
           {openTabs.map((id) => {
             const isDashboard = id === DASHBOARD_ID;
             const note = notesById[id];
-            const title = isDashboard ? "Dashboard" : note?.title || "Untitled";
+            const title = isDashboard ? "Dashboard" : note?.title || noteTitles[id] || "Untitled";
             const isActive = id === activeId;
             return (
               <div key={id} className="relative">

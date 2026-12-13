@@ -28,7 +28,7 @@ export default function TopBar({
   onOpenQuickNotes,
   onTabClick,
 }: TopBarProps) {
-  const { openTabs, activeId, notesById, openTab, closeTab, create, creating, renameNote } =
+  const { openTabs, activeId, notesById, noteTitles, openTab, closeTab, create, creating, renameNote } =
     useNotes();
   const { canEditSpace, canEditNote } = useCanEdit();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -78,7 +78,7 @@ export default function TopBar({
         {openTabs.map((id) => {
           const isDashboard = id === DASHBOARD_ID;
           const note = notesById[id];
-          const title = isDashboard ? "Dashboard" : note?.title || "Untitled";
+          const title = isDashboard ? "Dashboard" : note?.title || noteTitles[id] || "Untitled";
           const active = id === activeId && !mainViewOpen;
           const isRenaming = renamingId === id;
           return (

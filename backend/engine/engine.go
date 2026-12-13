@@ -210,11 +210,17 @@ func (e *Engine) Stop() {
 
 // newHandler gates everything behind the secret cookie, then sends
 // /api/local/* to the engine's own routes (the server connection), the rest
-// of /api/* to the API and everything else to the frontend export. It never
-// wraps the ResponseWriter, so the SSE stream keeps its Flusher.
+// of /api/* to the API and everything else to the frontend export (and
+// answers the start-up batch, batch.go). It never wraps the ResponseWriter,
+// so the SSE stream keeps its Flusher.
 func newHandler(api, local http.Handler, web fs.FS, secret, origin string) http.Handler {
 	static := newStatic(web)
 	want := []byte(secret)
+	route := func(w http.ResponseWriter, r *http.Request) {
+		if !routeAPI(api, local, w, r) {
+			static.ServeHTTP(w, r)
+		}
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c, err := r.Cookie(CookieName)
 		if err != nil || subtle.ConstantTimeCompare([]byte(c.Value), want) != 1 {
@@ -224,21 +230,31 @@ func newHandler(api, local http.Handler, web fs.FS, secret, origin string) http.
 			}
 			http.SetCookie(w, &http.Cookie{Name: CookieName, Value: secret, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
 		}
-		if strings.HasPrefix(r.URL.Path, "/api/local/") {
-			// The API's rule for changes: only from the page's own origin.
-			if r.Method != http.MethodGet && r.Method != http.MethodHead {
-				if o := r.Header.Get("Origin"); o != "" && o != origin {
-					http.Error(w, "forbidden", http.StatusForbidden)
-					return
-				}
+		// The API's rule for changes: only from the page's own origin.
+		if strings.HasPrefix(r.URL.Path, "/api/local/") && r.Method != http.MethodGet && r.Method != http.MethodHead {
+			if o := r.Header.Get("Origin"); o != "" && o != origin {
+				http.Error(w, "forbidden", http.StatusForbidden)
+				return
 			}
-			local.ServeHTTP(w, r)
+		}
+		if r.URL.Path == batchPath {
+			serveBatch(w, r, route)
 			return
 		}
-		if r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/") {
-			api.ServeHTTP(w, r)
-			return
-		}
-		static.ServeHTTP(w, r)
+		route(w, r)
 	})
+}
+
+// routeAPI sends /api/local/* to the engine's own routes and the rest of
+// /api/* to the API, false for anything else.
+func routeAPI(api, local http.Handler, w http.ResponseWriter, r *http.Request) bool {
+	switch {
+	case strings.HasPrefix(r.URL.Path, "/api/local/"):
+		local.ServeHTTP(w, r)
+	case r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/"):
+		api.ServeHTTP(w, r)
+	default:
+		return false
+	}
+	return true
 }
