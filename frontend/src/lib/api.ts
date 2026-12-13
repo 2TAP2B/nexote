@@ -4,6 +4,8 @@
 // the requests are proxied to http://localhost:8080 via next.config.mjs
 // rewrites.
 
+import { isAndroidApp } from "./app-info";
+
 export type NoteMeta = {
   id: string;
   title: string;
@@ -541,10 +543,14 @@ async function failure(res: Response, path: string): Promise<ApiError> {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   // A change makes every listing started before it stale (see api.list).
   if (init?.method && init.method !== "GET") listsGeneration++;
-  const res = await fetch(path, {
-    headers: { "Content-Type": "application/json" },
-    ...init,
-  });
+  if (init === undefined) recordStartRead(path);
+  const early = init === undefined ? await takePrefetched(path) : null;
+  const res =
+    early ??
+    (await fetch(path, {
+      headers: { "Content-Type": "application/json" },
+      ...init,
+    }));
   if (!res.ok) throw await failure(res, path);
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
@@ -582,6 +588,57 @@ export type PublicShare = {
  *  in (see `api.list`). */
 const listsInFlight = new Map<string, { gen: number; result: Promise<ListResult> }>();
 let listsGeneration = 0;
+
+// --- Start-up prefetch (Android app) ---
+// A start is a chain of round trips: the sign-in check, then spaces and
+// vaults, then the notes, then tags and bookmarks, each waiting until the
+// page has handled the one before. The app remembers which reads its last
+// start made (the first few seconds) and sends all of them at once as soon
+// as this module runs; each read then takes its prefetched answer, once,
+// and only while nothing was written. A path this start doesn't need costs
+// one cheap request to the engine on the phone.
+const START_READS_KEY = "nexote:start-reads";
+const START_WINDOW_MS = 4000;
+const MAX_START_READS = 40;
+const startReads: string[] = [];
+let startReadsOpen = false;
+const prefetched = new Map<string, Promise<Response | null>>();
+const prefetchGeneration = listsGeneration;
+
+function recordStartRead(path: string) {
+  if (startReadsOpen && !startReads.includes(path) && startReads.length < MAX_START_READS) startReads.push(path);
+}
+
+async function takePrefetched(path: string): Promise<Response | null> {
+  const early = prefetched.get(path);
+  if (!early) return null;
+  prefetched.delete(path);
+  return listsGeneration === prefetchGeneration ? early : null;
+}
+
+if (isAndroidApp && typeof window !== "undefined") {
+  startReadsOpen = true;
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(START_READS_KEY) ?? "[]");
+    if (Array.isArray(saved)) {
+      for (const path of saved) {
+        if (typeof path !== "string" || !path.startsWith("/api/") || path.startsWith("/api/events")) continue;
+        prefetched.set(path, fetch(path, { headers: { "Content-Type": "application/json" } }).catch(() => null));
+      }
+    }
+  } catch {
+    // no list yet, or an unreadable one: this start records a new one
+  }
+  window.setTimeout(() => {
+    startReadsOpen = false;
+    prefetched.clear();
+    try {
+      localStorage.setItem(START_READS_KEY, JSON.stringify(startReads));
+    } catch {
+      // storage full or off: the next start just doesn't prefetch
+    }
+  }, START_WINDOW_MS);
+}
 
 export const api = {
   // --- Vaults ---

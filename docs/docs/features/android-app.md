@@ -22,7 +22,11 @@ Android only lets an app work with files in a folder of your choice through this
 
 A new folder starts with an empty Default vault. A folder that already holds Nexote data opens with its notes, for example after reinstalling the app.
 
-Each later start shows the Nexote logo with a spinning ring from the moment you tap the icon until your notes are loaded, then fades into the app. The app starts its engine and the browser view at the same time and only shows the page once it has its data, so you never see a half-loaded screen. To see how long a start takes on your phone, connect it with USB debugging and run `adb logcat -s Nexote`: the line `app ready … ms after the process started` gives the time from the tap to the usable app.
+Each later start shows the app the way you left it, right away: the app keeps a picture of its last screen and shows it from the moment you tap the icon until your notes are loaded, then fades into the live app (on the very first start, after changing the folder, or after turning the phone, you see the Nexote logo with a spinning ring instead). When the app opens on the dashboard (**Settings › General › Open on start**), the picture is the dashboard as it looked at the last start. Meanwhile the app starts its engine and the browser view at the same time, loads everything the last start needed in one go, and only shows the live page once it has its data, so you never see a half-loaded screen.
+
+### Start time
+
+**Settings › About › Start time** shows how long the last start took, from tapping the icon to your notes on screen, and where the time went: Android starting the app, the engine opening your folder, the browser view, loading the page and its data. Cold starts (the app wasn't running) take longer than warm ones (it was still in memory). **Copy debug info** on the same page includes the whole timeline, every request listed; with USB debugging, `adb logcat -s Nexote` prints it too.
 
 ## What works
 

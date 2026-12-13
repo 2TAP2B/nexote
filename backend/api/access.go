@@ -275,6 +275,12 @@ func needFor(r *http.Request) notes.SpaceRole {
 // vault ids never collide with these literals.
 var personalVaults = map[string]string{"journal": "journal", "home": "home"}
 
+// PersonalStore is personalStore for start-up work outside requests (file
+// naming), so it uses the same instance, lock and list cache as requests.
+func (h *Handler) PersonalStore(userID, kind string) (*notes.Store, error) {
+	return h.personalStore(userID, kind)
+}
+
 // personalStore returns one of the user's own stores
 // ($NEXOTE_HOME/users/<id>/<kind>), shared across requests like vault
 // stores so its write lock serializes mutations.

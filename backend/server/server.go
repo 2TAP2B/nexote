@@ -100,7 +100,7 @@ func Open(home string, origin *url.URL, opts Options) (*api.Handler, error) {
 
 	// Name every note file after its title. Migrates the legacy "<id>.md"
 	// layout once; afterwards it only fixes names changed outside the app.
-	normalizeNoteFileNames(registry, home)
+	normalizeNoteFileNames(h, registry, home)
 
 	// Delete notes that have been in the trash longer than the retention
 	// setting: now (in the background) and then hourly.
@@ -143,7 +143,7 @@ func prepareLegacyCollections(registry *notes.VaultRegistry, home string) error 
 // and every user's journal and home store (see Store.NormalizeFileNames).
 // Runs before the server listens, so no request can observe a half-renamed
 // vault.
-func normalizeNoteFileNames(registry *notes.VaultRegistry, home string) {
+func normalizeNoteFileNames(h *api.Handler, registry *notes.VaultRegistry, home string) {
 	var stores []*notes.Store
 	vaults, err := registry.List()
 	if err != nil {
@@ -154,9 +154,14 @@ func normalizeNoteFileNames(registry *notes.VaultRegistry, home string) {
 			stores = append(stores, s)
 		}
 	}
+	// The handler's own instances: one lock and one list cache per store.
 	personal, _ := filepath.Glob(filepath.Join(home, "users", "*", "*"))
 	for _, dir := range personal {
-		if s, err := notes.NewStore(dir); err == nil {
+		kind := filepath.Base(dir)
+		if kind != "journal" && kind != "home" {
+			continue
+		}
+		if s, err := h.PersonalStore(filepath.Base(filepath.Dir(dir)), kind); err == nil {
 			stores = append(stores, s)
 		}
 	}

@@ -32,6 +32,11 @@ import (
 // handed the secret gets in.
 const CookieName = "nexote_engine"
 
+// HeaderName carries the secret on the app's first page load instead of the
+// cookie (setting a WebView cookie from the app is slow the first time); the
+// engine answers it with the cookie, which every later request carries.
+const HeaderName = "X-Nexote-Engine"
+
 // Config is what an engine serves and where.
 type Config struct {
 	// Home is the data folder, created if missing.
@@ -213,8 +218,11 @@ func newHandler(api, local http.Handler, web fs.FS, secret, origin string) http.
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c, err := r.Cookie(CookieName)
 		if err != nil || subtle.ConstantTimeCompare([]byte(c.Value), want) != 1 {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
+			if subtle.ConstantTimeCompare([]byte(r.Header.Get(HeaderName)), want) != 1 {
+				http.Error(w, "forbidden", http.StatusForbidden)
+				return
+			}
+			http.SetCookie(w, &http.Cookie{Name: CookieName, Value: secret, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
 		}
 		if strings.HasPrefix(r.URL.Path, "/api/local/") {
 			// The API's rule for changes: only from the page's own origin.

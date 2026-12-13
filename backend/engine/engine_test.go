@@ -95,6 +95,22 @@ func TestSecretCookieGatesEverything(t *testing.T) {
 	}
 }
 
+// The app's first page load carries the secret in a header; the engine
+// answers with the cookie, and a wrong header gets nothing.
+func TestSecretHeaderSetsTheCookie(t *testing.T) {
+	e := startEngine(t, t.TempDir())
+	expectStatus(t, request(t, e, "GET", "/", "", "", map[string]string{HeaderName: "wrong"}), http.StatusForbidden, "wrong header")
+	res := request(t, e, "GET", "/", "", "", map[string]string{HeaderName: testSecret})
+	expectStatus(t, res, http.StatusOK, "right header")
+	c := res.header.Get("Set-Cookie")
+	if !strings.HasPrefix(c, CookieName+"="+testSecret+";") || !strings.Contains(c, "HttpOnly") || !strings.Contains(c, "SameSite=Strict") {
+		t.Errorf("Set-Cookie %q", c)
+	}
+	if c := get(t, e, "/").header.Get("Set-Cookie"); c != "" {
+		t.Errorf("a request with the cookie got Set-Cookie %q", c)
+	}
+}
+
 func TestStaticExportRoutes(t *testing.T) {
 	e := startEngine(t, t.TempDir())
 

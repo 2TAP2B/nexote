@@ -50,6 +50,23 @@ class AppPrefs(context: Context) {
         putInt(KEY_THEME_COLOR, theme.color)
     }
 
+    /** The last start's timeline (StartTiming JSON), for Settings › About. */
+    var lastStart: String?
+        get() = prefs.getString(KEY_LAST_START, null)
+        set(value) = prefs.edit { putString(KEY_LAST_START, value) }
+
+    /** The page starts on the dashboard (not where the user left off): the
+     *  start snapshot is taken right after a start instead of on leaving. */
+    var snapshotAtStart: Boolean
+        get() = prefs.getBoolean(KEY_SNAPSHOT_AT_START, false)
+        set(value) = prefs.edit { putBoolean(KEY_SNAPSHOT_AT_START, value) }
+
+    /** The user-installed CA certificates (PEM) the last read of Android's
+     *  CA store found; null before the first read. */
+    var userCAs: String?
+        get() = prefs.getString(KEY_USER_CAS, null)
+        set(value) = prefs.edit { putString(KEY_USER_CAS, value) }
+
     private fun newSecret(): String {
         val bytes = ByteArray(32)
         SecureRandom().nextBytes(bytes)
@@ -62,6 +79,9 @@ class AppPrefs(context: Context) {
         const val KEY_SECRET = "secret"
         const val KEY_THEME_DARK = "themeDark"
         const val KEY_THEME_COLOR = "themeColor"
+        const val KEY_LAST_START = "lastStart"
+        const val KEY_SNAPSHOT_AT_START = "snapshotAtStart"
+        const val KEY_USER_CAS = "userCAs"
         const val DEFAULT_PORT = 39317
     }
 }

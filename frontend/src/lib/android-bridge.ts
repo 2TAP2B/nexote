@@ -4,9 +4,15 @@
 //   page → app: {"type":"hello"} once per page load, {"type":"chooseFolder"},
 //               {"type":"theme","dark","color":"#rrggbb"} after hello and on
 //               every theme change (the app paints the system bars with it),
-//               {"type":"ready"} once the app shows its data (the app's
-//               loading screen stays up until then)
-//   app → page: {"type":"info","folder","version"} as the answer to hello,
+//               {"type":"ready","timing":{origin,spans},"startsOnDashboard"}
+//               once the app shows its data (the app's loading screen stays
+//               up until then; the timing is the page's part of the start,
+//               see startup-timing.ts; startsOnDashboard tells the app when
+//               to take the picture it shows at the next start)
+//   app → page: {"type":"info","folder","version","startup"?} as the answer
+//               to hello (startup: the last start's timeline),
+//               {"type":"startup","startup"} with this start's timeline once
+//               the page is revealed,
 //               {"type":"share","text","subject","files":[{name,type,data}]}
 //               for content shared from another app, each delivered once.
 // Outside the app (or in a browser opening the engine) there is no object and
@@ -15,6 +21,7 @@
 import { useSyncExternalStore } from "react";
 
 import { isAndroidApp } from "./app-info";
+import { markAppMounted, pageTimeline, parseStartReport, type StartReport } from "./startup-timing";
 
 /** What the app tells the page about itself. */
 export type AndroidInfo = { folder: string; version: string };
@@ -25,7 +32,10 @@ export type AndroidShareFile = { name: string; type: string; data: string };
 /** Content shared from another app ("Share" → Nexote). Any part may be missing. */
 export type AndroidShare = { text: string; subject: string; files: AndroidShareFile[] };
 
-export type AndroidMessage = { type: "info"; info: AndroidInfo } | { type: "share"; share: AndroidShare };
+export type AndroidMessage =
+  | { type: "info"; info: AndroidInfo; startup: StartReport | null }
+  | { type: "share"; share: AndroidShare }
+  | { type: "startup"; startup: StartReport };
 
 const stringField = (data: object, key: string): string => {
   const value: unknown = Reflect.get(data, key);
@@ -50,7 +60,15 @@ export function parseAndroidMessage(raw: unknown): AndroidMessage | null {
   }
   if (typeof data !== "object" || data === null || !("type" in data)) return null;
   if (data.type === "info") {
-    return { type: "info", info: { folder: stringField(data, "folder"), version: stringField(data, "version") } };
+    return {
+      type: "info",
+      info: { folder: stringField(data, "folder"), version: stringField(data, "version") },
+      startup: parseStartReport(Reflect.get(data, "startup")),
+    };
+  }
+  if (data.type === "startup") {
+    const startup = parseStartReport(Reflect.get(data, "startup"));
+    return startup ? { type: "startup", startup } : null;
   }
   if (data.type === "share") {
     const files: unknown = "files" in data ? data.files : [];
@@ -118,6 +136,8 @@ function isBridgeObject(value: unknown): value is BridgeObject {
 
 let bridge: BridgeObject | null = null;
 let info: AndroidInfo | null = null;
+// The newest start's timeline the app reported.
+let startup: StartReport | null = null;
 // Shares nobody has taken yet (quick notes aren't open), oldest first.
 const pendingShares: AndroidShare[] = [];
 // Counts every share received, so the shells can open quick notes even when
@@ -127,6 +147,7 @@ let shareHandler: ((share: AndroidShare) => boolean) | null = null;
 // markAndroidReady was called / its message went out (once per page load).
 let readyWanted = false;
 let readySent = false;
+let startsOnDashboard = false;
 const listeners = new Set<() => void>();
 
 const notify = () => listeners.forEach((l) => l());
@@ -141,6 +162,9 @@ function receive(event: BridgeEvent) {
   if (!message) return;
   if (message.type === "info") {
     info = message.info;
+    startup = message.startup ?? startup;
+  } else if (message.type === "startup") {
+    startup = message.startup;
   } else {
     shareCount++;
     // Behind any that already wait, so shares land in the order they came.
@@ -153,23 +177,25 @@ function receive(event: BridgeEvent) {
  *  with its info and any shares that arrived before the page was ready. */
 export function startAndroidBridge(): void {
   if (bridge || !isAndroidApp || typeof window === "undefined") return;
+  markAppMounted();
   const candidate: unknown = Reflect.get(window, "NexoteAndroid");
   if (!isBridgeObject(candidate)) return;
   bridge = candidate;
   bridge.addEventListener("message", receive);
   bridge.postMessage(JSON.stringify({ type: "hello" }));
   watchTheme();
-  if (readyWanted) markAndroidReady();
+  if (readyWanted) markAndroidReady({ startsOnDashboard });
 }
 
 /** Tells the app the page shows the app with its data, so it takes its
  *  loading screen away. Once per page load; before the bridge is up it is
  *  sent as soon as it is. */
-export function markAndroidReady(): void {
+export function markAndroidReady(options: { startsOnDashboard: boolean }): void {
   readyWanted = true;
+  startsOnDashboard = options.startsOnDashboard;
   if (!bridge || readySent) return;
   readySent = true;
-  bridge.postMessage(JSON.stringify({ type: "ready" }));
+  bridge.postMessage(JSON.stringify({ type: "ready", timing: pageTimeline(), startsOnDashboard }));
 }
 
 // --- Theme for the system bars ---
@@ -240,6 +266,15 @@ export function useAndroidInfo(): AndroidInfo | null {
   return useSyncExternalStore(
     subscribe,
     () => info,
+    () => null,
+  );
+}
+
+/** The last start's timeline the app reported (null outside the app). */
+export function useAndroidStartup(): StartReport | null {
+  return useSyncExternalStore(
+    subscribe,
+    () => startup,
     () => null,
   );
 }

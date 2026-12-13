@@ -1304,7 +1304,7 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
   // half-loaded behind it.
   useEffect(() => {
     if (loading || !isAndroidApp) return;
-    requestAnimationFrame(() => requestAnimationFrame(markAndroidReady));
+    requestAnimationFrame(() => requestAnimationFrame(() => markAndroidReady({ startsOnDashboard: startsOnDashboard() })));
   }, [loading]);
 
   const openTab = useCallback(

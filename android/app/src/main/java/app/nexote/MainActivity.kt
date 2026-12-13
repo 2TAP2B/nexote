@@ -19,11 +19,10 @@ import android.os.Bundle
 import android.os.Process
 import android.os.SystemClock
 import android.provider.Settings
-import android.util.Log
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.view.animation.AccelerateDecelerateInterpolator
-import android.webkit.CookieManager
 import android.webkit.MimeTypeMap
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
@@ -82,6 +81,8 @@ class MainActivity : ComponentActivity() {
     private val engineThread = Executors.newSingleThreadExecutor()
     private val shareThread = Executors.newSingleThreadExecutor()
     private val downloadThread = Executors.newSingleThreadExecutor()
+    // Decodes and saves the start snapshot.
+    private val snapshotThread = Executors.newSingleThreadExecutor()
     // Only the newest start's result counts (an older one may be for the
     // folder the user just left).
     private var startGeneration = 0
@@ -105,9 +106,9 @@ class MainActivity : ComponentActivity() {
     // bridge) still gets shown, this long after it became visible.
     private val readyFallback = Runnable { revealPage() }
     private var loadingAnimator: ValueAnimator? = null
-    private var startLogged = false
-    // How long the first engine start took (for the start-up log line).
-    private var engineStartMs = -1L
+    // This start's stopwatch; null once the page was revealed (logged).
+    private var timing: StartTiming? = null
+    private var visibleMarked = false
     // The page to come back to after the activity was recreated.
     private var restoreUrl: String? = null
 
@@ -142,6 +143,13 @@ class MainActivity : ComponentActivity() {
     private val mediaPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { onMediaPermissions() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val created = SystemClock.uptimeMillis()
+        // Cold: the first activity of this process, so the process start counts too.
+        val cold = !activityCreatedInProcess
+        activityCreatedInProcess = true
+        timing = StartTiming(cold, if (cold) Process.getStartUptimeMillis() else created).also {
+            if (cold) it.span("Android starts the app process", Process.getStartUptimeMillis(), created)
+        }
         super.onCreate(savedInstanceState)
         prefs = AppPrefs(this)
         pageTheme = prefs.pageTheme
@@ -177,7 +185,49 @@ class MainActivity : ComponentActivity() {
             // A recreated activity already took this intent's share.
             handleShare(intent)
         }
+        // The page as it looked last time, decoded while the activity lays
+        // out; the first frame waits a moment for it so the logo doesn't
+        // flash in between.
+        val snapshot = if (prefs.folder != null) snapshotThread.submit<Bitmap?> { StartSnapshot.load(applicationContext) } else null
+        if (snapshot != null) {
+            root.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {
+                    if (!snapshot.isDone && SystemClock.uptimeMillis() - created < SNAPSHOT_WAIT_MS) return false
+                    root.viewTreeObserver.removeOnPreDrawListener(this)
+                    val bitmap = if (snapshot.isDone) runCatching { snapshot.get() }.getOrNull() else null
+                    if (bitmap != null) showSnapshot(bitmap)
+                    return true
+                }
+            })
+        }
         showScreen(Screen.Loading)
+    }
+
+    // The loading screen shows the start snapshot instead of the logo, when
+    // it fits (same size: same orientation and window).
+    private fun showSnapshot(bitmap: Bitmap) {
+        if (screen != Screen.Loading || pageReady || bitmap.width != overlay.width || bitmap.height != overlay.height) return
+        loadingAnimator?.cancel()
+        loadingAnimator = null
+        overlay.removeAllViews()
+        overlay.addView(
+            ImageView(this).apply {
+                setImageBitmap(bitmap)
+                scaleType = ImageView.ScaleType.FIT_XY
+                contentDescription = getString(R.string.loading)
+            },
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+        )
+        timing?.point("Start snapshot shown")
+    }
+
+    override fun onPause() {
+        // Where the user leaves off is what the next start shows first (unless
+        // the page starts on the dashboard: see revealPage).
+        if (screen == Screen.Web && pageReady && !prefs.snapshotAtStart) {
+            webView?.let { StartSnapshot.capture(this, it, snapshotThread) }
+        }
+        super.onPause()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -232,6 +282,7 @@ class MainActivity : ComponentActivity() {
         engineThread.shutdown()
         shareThread.shutdown()
         downloadThread.shutdown()
+        snapshotThread.shutdown()
         webView?.destroy()
         webView = null
         super.onDestroy()
@@ -304,6 +355,8 @@ class MainActivity : ComponentActivity() {
                 animateLoading(view)
             }
             is Screen.Setup -> {
+                // A start snapshot of another folder (or of none) mustn't show next time.
+                snapshotThread.execute { StartSnapshot.clear(applicationContext) }
                 val view = layoutInflater.inflate(R.layout.screen_setup, overlay, true)
                 view.findViewById<TextView>(R.id.folder_path).text = next.folder.path
                 val note = next.note ?: when {
@@ -319,6 +372,7 @@ class MainActivity : ComponentActivity() {
                 view.findViewById<Button>(R.id.choose_folder).setOnClickListener { pickFolder(next.folder) }
             }
             is Screen.Error -> {
+                snapshotThread.execute { StartSnapshot.clear(applicationContext) }
                 val view = layoutInflater.inflate(R.layout.screen_error, overlay, true)
                 view.findViewById<TextView>(R.id.message).text = next.message
                 view.findViewById<Button>(R.id.choose_folder).setOnClickListener { pickFolder(currentFolder()) }
@@ -448,6 +502,7 @@ class MainActivity : ComponentActivity() {
             result
                 .onSuccess { bound ->
                     prefs.folder = path
+                    snapshotThread.execute { StartSnapshot.clear(applicationContext) }
                     reloadAfterStart = true
                     showWeb(bound)
                 }
@@ -494,14 +549,13 @@ class MainActivity : ComponentActivity() {
         val generation = ++startGeneration
         val port = runningPort ?: prefs.port
         engineThread.execute {
-            val started = SystemClock.uptimeMillis()
-            val result = runCatching { Engine.start(this, prefs, folder, port) }
-            val took = SystemClock.uptimeMillis() - started
+            val steps = mutableListOf<Triple<String, Long, Long>>()
+            val result = runCatching { Engine.start(this, prefs, folder, port) { label, start, end -> steps += Triple(label, start, end) } }
             runOnUiThread {
                 if (isDestroyed || generation != startGeneration) return@runOnUiThread
                 result.onSuccess { bound ->
                     runningPort = bound
-                    if (engineStartMs < 0) engineStartMs = took
+                    timing?.let { t -> steps.forEach { (label, start, end) -> t.span(label, start, end) } }
                 }
                 then(result)
             }
@@ -529,17 +583,20 @@ class MainActivity : ComponentActivity() {
         root.removeCallbacks(readyFallback)
         replyProxy = null
         attachBridge(view, origin)
-        CookieManager.getInstance().run {
-            setAcceptCookie(true)
-            setCookie(origin, "$ENGINE_COOKIE=${prefs.secret}; Path=/; HttpOnly; SameSite=Strict") {
-                flush()
-                if (webView === view) view.loadUrl(url)
-            }
-        }
+        // The secret goes with the page request; the engine answers with its
+        // cookie, which every later request carries (setting the cookie from
+        // here first would cost a slow round trip into Chromium's cookie store).
+        timing?.point("Page requested")
+        view.loadUrl(url, mapOf(ENGINE_HEADER to prefs.secret))
+    }
+
+    private fun createWebView(): WebView {
+        val started = SystemClock.uptimeMillis()
+        return newWebView().also { timing?.span("WebView created (Chromium starts)", started, SystemClock.uptimeMillis()) }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun createWebView(): WebView = WebView(this).apply {
+    private fun newWebView(): WebView = WebView(this).apply {
         layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         setBackgroundColor(pageBackground())
         settings.javaScriptEnabled = true
@@ -611,7 +668,13 @@ class MainActivity : ComponentActivity() {
             replyProxy = null
         }
 
-        override fun onPageCommitVisible(view: WebView, url: String?) = pageVisible()
+        override fun onPageCommitVisible(view: WebView, url: String?) {
+            if (!visibleMarked) {
+                visibleMarked = true
+                timing?.point("Page visible (first frame)")
+            }
+            pageVisible()
+        }
 
         override fun onPageFinished(view: WebView, url: String?) = pageVisible()
 
@@ -647,16 +710,27 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun revealPage() {
+    // [pageTiming]: the page's own timeline, sent with its "ready".
+    private fun revealPage(pageTiming: JSONObject? = null) {
         root.removeCallbacks(readyFallback)
         pageReady = true
         if (screen != Screen.Loading || loadedOrigin == null) return
-        if (!startLogged) {
-            startLogged = true
-            // adb logcat -s Nexote: how long a start takes on this phone.
-            Log.i(LOG_TAG, "app ready ${SystemClock.uptimeMillis() - Process.getStartUptimeMillis()} ms after the process started (engine: $engineStartMs ms)")
+        timing?.let {
+            timing = null
+            // adb logcat -s Nexote, and Settings › About: where a start's time goes.
+            it.addPage(pageTiming)
+            val report = it.finish()
+            prefs.lastStart = report.toString()
+            replyProxy?.postMessage(JSONObject().put("type", "startup").put("startup", report).toString())
         }
         showScreen(Screen.Web)
+        // Starting on the dashboard: the next start shows this start's page.
+        if (prefs.snapshotAtStart) {
+            root.postDelayed({
+                val view = webView
+                if (!isDestroyed && screen == Screen.Web && view != null) StartSnapshot.capture(this, view, snapshotThread)
+            }, SNAPSHOT_AFTER_START_MS)
+        }
     }
 
     private inner class ChromeClient : WebChromeClient() {
@@ -776,12 +850,16 @@ class MainActivity : ComponentActivity() {
                     .put("type", "info")
                     .put("folder", prefs.folder.orEmpty())
                     .put("version", BuildConfig.VERSION_NAME)
+                prefs.lastStart?.let { saved -> runCatching { info.put("startup", JSONObject(saved)) } }
                 proxy.postMessage(info.toString())
                 flushShares()
             }
             "chooseFolder" -> pickFolder(currentFolder())
             "theme" -> applyPageTheme(message)
-            "ready" -> revealPage()
+            "ready" -> {
+                prefs.snapshotAtStart = message.optBoolean("startsOnDashboard")
+                revealPage(message.optJSONObject("timing"))
+            }
         }
     }
 
@@ -858,7 +936,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
-        const val ENGINE_COOKIE = "nexote_engine"
+        const val ENGINE_HEADER = "X-Nexote-Engine"
         const val BRIDGE_NAME = "NexoteAndroid"
         const val STATE_URL = "url"
         const val STATE_PENDING_FOLDER = "pendingFolder"
@@ -867,7 +945,12 @@ class MainActivity : ComponentActivity() {
         const val BACK_TIMEOUT_MS = 1000L
         const val READY_FALLBACK_MS = 4000L
         const val REVEAL_MS = 180L
-        const val LOG_TAG = "Nexote"
+        // How long the first frame may wait for the start snapshot to decode.
+        const val SNAPSHOT_WAIT_MS = 250L
+        // After a start on the dashboard, when its picture is taken.
+        const val SNAPSHOT_AFTER_START_MS = 1500L
+        // A second activity in a live process is a warm start.
+        var activityCreatedInProcess = false
         val HEX_COLOR = Regex("#[0-9a-fA-F]{6}")
         val EXTERNAL_SCHEMES = setOf("http", "https", "mailto", "tel", "geo")
     }

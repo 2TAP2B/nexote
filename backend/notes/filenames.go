@@ -186,15 +186,14 @@ func (s *Store) NormalizeFileNames() (int, error) {
 		if !strings.HasSuffix(d.Name(), ".md") {
 			return nil
 		}
-		data, err := os.ReadFile(p)
-		if err != nil {
+		// Through the list cache: an unchanged file isn't read again (this
+		// runs on every start), and a read one is cached for the first list.
+		rel, _ := filepath.Rel(s.Dir, p)
+		n, ok := s.cachedNoteAt(p, filepath.ToSlash(rel), d)
+		if !ok || n.Entry.ID == "" {
 			return nil
 		}
-		doc, err := Decode(data)
-		if err != nil || doc.Meta.ID == "" {
-			return nil
-		}
-		f := noteFile{path: p, id: doc.Meta.ID, title: doc.Meta.Title, updated: doc.Meta.UpdatedAt}
+		f := noteFile{path: p, id: n.Entry.ID, title: n.Entry.Title, updated: n.Entry.UpdatedAt}
 		if i, ok := byID[f.id]; ok {
 			if f.updated.After(files[i].updated) {
 				files[i] = f

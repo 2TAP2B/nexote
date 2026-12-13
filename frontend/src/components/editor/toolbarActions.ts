@@ -36,7 +36,7 @@ import {
 import type { RefObject } from "react";
 
 import type { FormatAction, MilkdownEditorHandle } from "@/components/MilkdownEditor";
-import { CALLOUT_TYPES, calloutKind, type CalloutType } from "@/components/editor/callout";
+import { CALLOUT_TYPES, calloutKind, type CalloutType } from "@/components/editor/calloutKinds";
 
 export type ToolbarMenuItem = {
   key: string;

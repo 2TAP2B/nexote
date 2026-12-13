@@ -3,12 +3,13 @@
 import { Bug, Check, Copy, ScrollText, ShieldCheck } from "lucide-react";
 import { Fragment, useState } from "react";
 
-import { useAndroidInfo } from "@/lib/android-bridge";
+import { useAndroidInfo, useAndroidStartup } from "@/lib/android-bridge";
 import { isCollectionsVault } from "@/lib/api";
 import { APP, isAndroidApp } from "@/lib/app-info";
 import { copyText } from "@/lib/clipboard";
 import { useNotes } from "@/lib/notes-context";
-import { Button, cx, LinkItem, SettingGroup, SettingItem, SettingsPage, useIsMobileSettings } from "./ui";
+import { startReportText, summarizedSpans, type StartReport } from "@/lib/startup-timing";
+import { Button, cx, LinkItem, SettingGroup, SettingItem, SettingRow, SettingsPage, useIsMobileSettings } from "./ui";
 
 export function AboutSettings() {
   const { allVaults, spaces, gitConfig } = useNotes();
@@ -16,6 +17,7 @@ export function AboutSettings() {
   // version is APP.version.
   const android = useAndroidInfo();
   const mobile = useIsMobileSettings();
+  const startup = useAndroidStartup();
   const [copied, setCopied] = useState(false);
   // Folders on the server are only sent to admins (they run the server).
   // Per space: regular vaults first, the system Collections vault last.
@@ -37,6 +39,7 @@ export function AboutSettings() {
         (APP.commitsAhead > 0 ? `, ${APP.commitsAhead} commits after the release` : ""),
       APP.builtAt && `Built: ${APP.builtAt}`,
       isAndroidApp ? `App: Android${android?.version ? ` ${android.version}` : ""}` : `App: ${mobile ? "mobile" : "desktop"}`,
+      startup && startReportText(startup),
       `Browser: ${navigator.userAgent}`,
       `Window: ${window.innerWidth}×${window.innerHeight} @${window.devicePixelRatio}x`,
       `Spaces: ${spaces.length}, vaults: ${allVaults.filter((v) => !isCollectionsVault(v)).length}`,
@@ -79,6 +82,8 @@ export function AboutSettings() {
           </div>
         </div>
       </div>
+
+      {isAndroidApp && startup && <StartTime report={startup} />}
 
       <SettingGroup heading="Resources">
         <LinkItem
@@ -172,5 +177,51 @@ function GitHubMark() {
     <svg viewBox="0 0 16 16" aria-hidden="true" fill="currentColor" className="h-[18px] w-[18px]">
       <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z" />
     </svg>
+  );
+}
+
+/** The app's last start as a waterfall: each step's bar sits where it ran
+ *  between the start (left) and "ready" (right). */
+function StartTime({ report }: { report: StartReport }) {
+  const total = Math.max(report.total, 1);
+  const when = new Date(report.at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  return (
+    <SettingGroup
+      heading="Start time"
+      description="How long the app took from tapping its icon to showing your notes, step by step. Copy debug info (below) includes it."
+    >
+      <SettingItem
+        name={`${(report.total / 1000).toFixed(2)} s`}
+        description={`${report.cold ? "Cold start (the app wasn't running)" : "Warm start (the app was still in memory)"} · ${when}`}
+      />
+      <SettingRow>
+        <ul className="min-w-0 flex-1 space-y-1.5 py-1">
+          {summarizedSpans(report).map((s, i) => {
+            const ms = s.end - s.start;
+            return (
+              <li key={i} className="text-xs">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="min-w-0 truncate text-foreground" title={s.label}>
+                    {s.label}
+                  </span>
+                  <span className="shrink-0 tabular-nums text-muted-foreground">
+                    {ms > 0 ? `${ms} ms` : `at ${s.start} ms`}
+                  </span>
+                </div>
+                <div className="relative mt-0.5 h-1.5 overflow-hidden rounded-full bg-muted">
+                  <div
+                    className={cx("absolute inset-y-0 rounded-full", ms > 0 ? "bg-primary/70" : "bg-foreground/60")}
+                    style={{
+                      left: `${Math.min(100, (Math.max(0, s.start) / total) * 100)}%`,
+                      width: ms > 0 ? `${Math.max(0.8, (ms / total) * 100)}%` : "2px",
+                    }}
+                  />
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </SettingRow>
+    </SettingGroup>
   );
 }

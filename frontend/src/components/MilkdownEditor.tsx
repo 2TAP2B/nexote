@@ -86,7 +86,8 @@ import {
 import { clickBelowPlugin } from "./editor/clickBelow";
 import { computeMention, insertMention, mentionCandidates, mentionPlugin, type MentionState } from "./editor/mention";
 import { inlineCodeTypingPlugin, startInlineCode } from "./editor/inlineCode";
-import { CALLOUT_INSERT_TYPES, calloutIconSvg, calloutLabel, calloutPlugins, insertCalloutCommand, type CalloutType } from "./editor/callout";
+import { calloutPlugins, insertCalloutCommand } from "./editor/callout";
+import { CALLOUT_INSERT_TYPES, calloutIconSvg, calloutLabel, type CalloutType } from "./editor/calloutKinds";
 import { highlightPlugins, highlightSchema, toggleHighlightCommand } from "./editor/highlight";
 import { insertPdfCommand, pdfFiles, pdfPlugins, pdfSchema } from "./editor/pdfEmbed";
 import { imageBlockAltSchema } from "./editor/imageBlock";
