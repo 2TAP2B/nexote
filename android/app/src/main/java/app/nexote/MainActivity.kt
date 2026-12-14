@@ -223,11 +223,20 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         // Where the user leaves off is what the next start shows first (unless
-        // the page starts on the dashboard: see revealPage).
-        if (screen == Screen.Web && pageReady && !prefs.snapshotAtStart) {
-            webView?.let { StartSnapshot.capture(this, it, snapshotThread) }
-        }
+        // the page starts on the dashboard or quick notes: see revealPage).
+        if (!prefs.snapshotAtStart) captureStartSnapshot()
         super.onPause()
+    }
+
+    // Keeps a picture of the page for the next start, if the page says the
+    // screen is one a start comes back to (no Settings, sheet or dialog on
+    // top: those aren't restored, and the start would jump away from them).
+    private fun captureStartSnapshot() {
+        val view = webView ?: return
+        if (isDestroyed || screen != Screen.Web || !pageReady) return
+        view.evaluateJavascript(SNAPSHOT_OK_SCRIPT) { ok ->
+            if (ok == "true" && !isDestroyed && webView === view) StartSnapshot.capture(this, view, snapshotThread)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -724,13 +733,10 @@ class MainActivity : ComponentActivity() {
             replyProxy?.postMessage(JSONObject().put("type", "startup").put("startup", report).toString())
         }
         showScreen(Screen.Web)
-        // Starting on the dashboard: the next start shows this start's page.
-        if (prefs.snapshotAtStart) {
-            root.postDelayed({
-                val view = webView
-                if (!isDestroyed && screen == Screen.Web && view != null) StartSnapshot.capture(this, view, snapshotThread)
-            }, SNAPSHOT_AFTER_START_MS)
-        }
+        // A picture of what this start shows: the next start's, when it starts
+        // on the dashboard or quick notes; else the fallback for leaving the
+        // app from a screen that isn't kept (Settings open, …).
+        root.postDelayed({ captureStartSnapshot() }, SNAPSHOT_AFTER_START_MS)
     }
 
     private inner class ChromeClient : WebChromeClient() {
@@ -942,6 +948,7 @@ class MainActivity : ComponentActivity() {
         const val STATE_PENDING_FOLDER = "pendingFolder"
         const val STATE_AWAITING_ACCESS = "awaitingAllFilesAccess"
         const val PAGE_BACK_SCRIPT = "window.__nexoteAndroidBack ? window.__nexoteAndroidBack() : false"
+        const val SNAPSHOT_OK_SCRIPT = "window.__nexoteSnapshotOk ? window.__nexoteSnapshotOk() : false"
         const val BACK_TIMEOUT_MS = 1000L
         const val READY_FALLBACK_MS = 4000L
         const val REVEAL_MS = 180L

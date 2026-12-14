@@ -61,7 +61,7 @@ export default function MobileSettings({ open, onClose, colorScheme, onColorSche
   const values: Partial<Record<SettingsCategoryId, string>> = { appearance: `${scheme} · ${mode}` };
 
   return (
-    <div className="fixed inset-0 z-[60] flex flex-col bg-background text-foreground">
+    <div role="dialog" aria-modal="true" aria-label="Settings" className="fixed inset-0 z-[60] flex flex-col bg-background text-foreground">
       <div
         className="flex shrink-0 items-center justify-between border-b border-border/70 px-3"
         style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 12px)", paddingBottom: 12 }}

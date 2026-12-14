@@ -185,6 +185,10 @@ export function startAndroidBridge(): void {
   bridge.addEventListener("message", receive);
   bridge.postMessage(JSON.stringify({ type: "hello" }));
   watchTheme();
+  // The app asks before it keeps a picture of the screen for the next start
+  // (StartSnapshot.kt): only a screen a start can come back to, never one
+  // with Settings, a sheet, a dialog or an open thread on top.
+  Reflect.set(window, "__nexoteSnapshotOk", () => !document.querySelector('[role="dialog"], [aria-modal="true"]'));
   if (readyWanted) markAndroidReady({ startsOnDashboard });
 }
 

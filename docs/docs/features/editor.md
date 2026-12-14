@@ -211,7 +211,7 @@ The dashboard is the pinned first tab: a greeting with counts, the search bar an
 
 The desktop and the phone dashboards have separate layouts, each kept on the device. The phone adds the calendar as an option (off at first).
 
-**Settings › General › Open on start** decides what the app shows when you open it: **Where you left off** (your tabs and the note you had in front, in the vault you used last) or **Dashboard** (every start, with your tabs still open behind it). Reloading the page keeps the note you are on either way.
+**Settings › General › Open on start** decides what the app shows when you open it: **Where you left off** (your tabs and the note you had in front, in the vault you used last), **Dashboard** (every start, with your tabs still open behind it) or **Quick notes** (the [quick notes](./quick-notes) stream, ready to type; on desktop in the main area, on the phone the dashboard's quick-notes pane; your tabs stay open behind it). Reloading the page keeps the note you are on either way.
 
 ## Navigation
 

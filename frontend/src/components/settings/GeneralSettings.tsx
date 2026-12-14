@@ -6,6 +6,7 @@ import { DropdownSetting, SettingGroup, SettingsPage } from "./ui";
 const START_PAGES: { value: StartPage; label: string }[] = [
   { value: "last", label: "Where you left off" },
   { value: "dashboard", label: "Dashboard" },
+  { value: "quick", label: "Quick notes" },
 ];
 
 const isStartPage = (v: string): v is StartPage => START_PAGES.some((p) => p.value === v);

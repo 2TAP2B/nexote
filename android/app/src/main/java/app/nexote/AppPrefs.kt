@@ -55,8 +55,8 @@ class AppPrefs(context: Context) {
         get() = prefs.getString(KEY_LAST_START, null)
         set(value) = prefs.edit { putString(KEY_LAST_START, value) }
 
-    /** The page starts on the dashboard (not where the user left off): the
-     *  start snapshot is taken right after a start instead of on leaving. */
+    /** The page starts on the dashboard or quick notes (not where the user
+     *  left off): the start snapshot is taken after a start, not on leaving. */
     var snapshotAtStart: Boolean
         get() = prefs.getBoolean(KEY_SNAPSHOT_AT_START, false)
         set(value) = prefs.edit { putBoolean(KEY_SNAPSHOT_AT_START, value) }

@@ -20,6 +20,7 @@ export { formatTitle } from "@/lib/note-utils";
 import { HOME_VAULT, NOTEPAD_TITLE } from "@/lib/notepad";
 import { OPEN_WIKILINK_EVENT } from "@/lib/editor-events";
 import { NOTE_CHANGE_EVENT, TREE_CHANGE_EVENT } from "@/lib/threads";
+import { OPEN_QUICK_NOTES_EVENT } from "@/components/threads/threadEvents";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { markAndroidReady } from "@/lib/android-bridge";
 import { isAndroidApp } from "@/lib/app-info";
@@ -46,8 +47,8 @@ let lastBodyPrecache = 0;
 
 /** Note order in the tree: name (A–Z), last edited, or created (newest first). */
 export type TreeSort = "name" | "modified" | "created";
-/** Settings › General › Start-up: where you left off, or the dashboard. */
-export type StartPage = "last" | "dashboard";
+/** Settings › General › Start-up: where you left off, the dashboard, or quick notes. */
+export type StartPage = "last" | "dashboard" | "quick";
 
 export type AppSettings = {
   // New-note title; date/time codes are filled in by formatTitle. Empty
@@ -285,17 +286,29 @@ function readStoredTabs(): string[] | null {
   }
 }
 
-// Whether the app starts on the dashboard. Read straight from storage: it's
-// needed on mount, before the settings state has been loaded.
-function startsOnDashboard(): boolean {
+// What the app starts on ("last" | "dashboard" | "quick"). Read straight from
+// storage: it's needed on mount, before the settings state has been loaded.
+function storedStartPage(): StartPage {
   try {
     const s: unknown = JSON.parse(localStorage.getItem("nexote:settings") ?? "{}");
-    if (typeof s !== "object" || s === null) return false;
-    if ("startPage" in s) return s.startPage === "dashboard";
-    return "openDashboardOnStart" in s && s.openDashboardOnStart === true;
+    if (typeof s !== "object" || s === null) return "last";
+    if ("startPage" in s) return s.startPage === "dashboard" || s.startPage === "quick" ? s.startPage : "last";
+    return "openDashboardOnStart" in s && s.openDashboardOnStart === true ? "dashboard" : "last";
   } catch {
-    return false;
+    return "last";
   }
+}
+
+// Whether the app starts on the dashboard (quick notes live there too) rather
+// than where the user left off.
+function startsOnDashboard(): boolean {
+  return storedStartPage() !== "last";
+}
+
+// "Quick notes" as the start page: once the tabs are restored, the shells
+// open quick notes (desktop main view, phone dashboard pane).
+function openStartView() {
+  if (storedStartPage() === "quick") window.dispatchEvent(new Event(OPEN_QUICK_NOTES_EVENT));
 }
 
 // Each space keeps its own tab strip and last vault, restored on switching.
@@ -651,6 +664,7 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
       const validTabs = readStoredTabs();
       if (!validTabs) {
         setRestoredTabs(true);
+        openStartView();
         return;
       }
       const storedActive = localStorage.getItem("nexote:active-id");
@@ -664,6 +678,7 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
           : DASHBOARD_ID;
       setActiveId(activeToRestore);
       setRestoredTabs(true);
+      openStartView();
       // Load the ACTIVE note's body first — the tab the user is looking at.
       if (activeToRestore !== DASHBOARD_ID) {
         const journalIds = journalIdsRef.current;
