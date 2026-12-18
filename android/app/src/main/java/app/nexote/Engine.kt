@@ -3,6 +3,7 @@ package app.nexote
 import android.content.Context
 import android.os.SystemClock
 import app.nexote.mobile.Mobile
+import org.json.JSONArray
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -29,7 +30,7 @@ object Engine {
     ): Int {
         var t = SystemClock.uptimeMillis()
         Mobile.setHost(EngineHost(context.applicationContext))
-        step("Go runtime loaded, engine host set", t, SystemClock.uptimeMillis())
+        step("Go library loaded, engine host set", t, SystemClock.uptimeMillis())
         t = SystemClock.uptimeMillis()
         // Reading Android's CA store takes about half a second: start with
         // the certificates the last start found and read them again a little
@@ -50,8 +51,20 @@ object Engine {
             Mobile.start(folder, port.toLong(), prefs.secret)
         }.toInt()
         step("Go engine opens the folder and binds the port", t, SystemClock.uptimeMillis())
+        engineSteps(step)
         prefs.keepFirstPort(bound)
         return bound
+    }
+
+    // The engine's own parts of that start (Unix ms) as sub-steps, mapped
+    // onto the uptime clock.
+    private fun engineSteps(step: (label: String, start: Long, end: Long) -> Unit) {
+        val list = runCatching { JSONArray(Mobile.startSteps()) }.getOrNull() ?: return
+        val offset = SystemClock.uptimeMillis() - System.currentTimeMillis()
+        for (i in 0 until list.length()) {
+            val s = list.optJSONObject(i) ?: continue
+            step("  · " + s.optString("label"), s.optLong("start") + offset, s.optLong("end") + offset)
+        }
     }
 
     private fun refreshUserCAs(prefs: AppPrefs) {

@@ -26,7 +26,7 @@ Each later start shows the app the way you left it, right away: the app keeps a 
 
 ### Start time
 
-**Settings › About › Start time** shows how long the last start took, from tapping the icon to your notes on screen, and where the time went: Android starting the app, the engine opening your folder, the browser view, loading the page and its data. Cold starts (the app wasn't running) take longer than warm ones (it was still in memory). **Copy debug info** on the same page includes the whole timeline, every request listed; with USB debugging, `adb logcat -s Nexote` prints it too.
+**Settings › About › Start time** shows how long the last start took, from tapping the icon to your notes on screen, and where the time went: Android starting the app, the engine opening your folder (with its parts indented below), the browser view, loading the page and its data. Cold starts (the app wasn't running) take longer than warm ones (it was still in memory). **Copy debug info** on the same page includes the whole timeline, every request listed; with USB debugging, `adb logcat -s Nexote` prints it too.
 
 ## What works
 

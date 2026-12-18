@@ -14,7 +14,7 @@ import (
 // WebView's six connections per host, a few dozen of them in waves.
 const (
 	batchPath     = "/api/local/batch"
-	maxBatchPaths = 100
+	maxBatchPaths = 200
 	batchWorkers  = 8
 )
 
@@ -36,7 +36,7 @@ func serveBatch(w http.ResponseWriter, r *http.Request, route http.HandlerFunc) 
 	var in struct {
 		Paths []string `json:"paths"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil || len(in.Paths) > maxBatchPaths {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 128<<10)).Decode(&in); err != nil || len(in.Paths) > maxBatchPaths {
 		http.Error(w, "bad batch", http.StatusBadRequest)
 		return
 	}

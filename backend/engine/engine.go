@@ -54,6 +54,8 @@ type Config struct {
 	// UserCAs is a PEM bundle of user-installed CAs trusted (besides the
 	// system roots) when talking to a Nexote server.
 	UserCAs string
+	// Steps, when set, receives how long each part of Start took.
+	Steps *server.Steps
 }
 
 // Engine is a running engine.
@@ -82,6 +84,7 @@ func Start(cfg Config) (*Engine, error) {
 	if cfg.Web == nil {
 		return nil, errors.New("engine: a web export is required")
 	}
+	cfg.Steps.Begin()
 	home, err := filepath.Abs(cfg.Home)
 	if err != nil {
 		return nil, err
@@ -101,7 +104,8 @@ func Start(cfg Config) (*Engine, error) {
 	// The page is opened at exactly this origin, so the API's check of
 	// changing requests accepts it and nothing else.
 	origin := &url.URL{Scheme: "http", Host: net.JoinHostPort("127.0.0.1", strconv.Itoa(addr.Port))}
-	h, err := server.Open(home, origin, server.Options{Local: true})
+	cfg.Steps.Mark("Port bound")
+	h, err := server.Open(home, origin, server.Options{Local: true, Steps: cfg.Steps})
 	if err != nil {
 		ln.Close()
 		return nil, err
@@ -119,6 +123,7 @@ func Start(cfg Config) (*Engine, error) {
 	}
 	// Syncs with the paired server account (if any) while the engine runs.
 	remote.Attach(h, h.LocalUserID(), folder, home)
+	cfg.Steps.Mark("Server sync attached")
 
 	base, cancel := context.WithCancel(context.Background())
 	srv := &http.Server{

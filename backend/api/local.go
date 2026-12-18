@@ -93,10 +93,21 @@ func (h *Handler) LocalUserID() string { return h.localUserID }
 // cleanup) once nothing serves it anymore. A server runs until the process
 // ends and never calls it; the engine does when it closes a data folder.
 func (h *Handler) Close() {
+	h.background.Wait()
 	h.stopTrashCleanup()
 	if h.GitSync != nil {
 		h.GitSync.Stop()
 	}
+}
+
+// Background runs fn on its own goroutine; Close waits for it, so a store
+// is never touched after its handler closed.
+func (h *Handler) Background(fn func()) {
+	h.background.Add(1)
+	go func() {
+		defer h.background.Done()
+		fn()
+	}()
 }
 
 // ownsASpace reports whether the user owns at least one space.

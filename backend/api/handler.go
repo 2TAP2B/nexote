@@ -61,6 +61,8 @@ type Handler struct {
 
 	// trashGC is the periodic purge of expired trash (StartTrashCleanup).
 	trashGC trashCleanup
+	// background is start-up work still running (Background); Close waits.
+	background sync.WaitGroup
 
 	// colMu guards collectionsReady: spaces whose collections (built-ins,
 	// folders, Collections vault) were ensured since start.

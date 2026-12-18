@@ -86,6 +86,8 @@ class MainActivity : ComponentActivity() {
     // Only the newest start's result counts (an older one may be for the
     // folder the user just left).
     private var startGeneration = 0
+    // An engine start is on its way (its result not yet handled).
+    private var engineStarting = false
     // The next successful start loads the page again even on the same
     // origin: the folder changed underneath it.
     private var reloadAfterStart = false
@@ -201,6 +203,9 @@ class MainActivity : ComponentActivity() {
             })
         }
         showScreen(Screen.Loading)
+        // The engine starts while the window lays out and draws, not after
+        // (onResume finds the start in flight).
+        if (!awaitingAllFilesAccess) ensureEngine()
     }
 
     // The loading screen shows the start snapshot instead of the logo, when
@@ -263,7 +268,7 @@ class MainActivity : ComponentActivity() {
                 return
             }
         }
-        if (screen !is Screen.Setup) ensureEngine()
+        if (screen !is Screen.Setup && !engineStarting) ensureEngine()
         // Back in the app: catch up with the paired server now (queued after the start above;
         // a no-op when not paired).
         if (screen == Screen.Web && runningPort != null) engineThread.execute { runCatching { Mobile.syncNow() } }
@@ -557,11 +562,13 @@ class MainActivity : ComponentActivity() {
     private fun startEngine(folder: String, then: (Result<Int>) -> Unit) {
         val generation = ++startGeneration
         val port = runningPort ?: prefs.port
+        engineStarting = true
         engineThread.execute {
             val steps = mutableListOf<Triple<String, Long, Long>>()
             val result = runCatching { Engine.start(this, prefs, folder, port) { label, start, end -> steps += Triple(label, start, end) } }
             runOnUiThread {
                 if (isDestroyed || generation != startGeneration) return@runOnUiThread
+                engineStarting = false
                 result.onSuccess { bound ->
                     runningPort = bound
                     timing?.let { t -> steps.forEach { (label, start, end) -> t.span(label, start, end) } }

@@ -599,7 +599,8 @@ let listsGeneration = 0;
 // one cheap request to the engine on the phone.
 const START_READS_KEY = "nexote:start-reads";
 const START_WINDOW_MS = 6000;
-const MAX_START_READS = 80;
+// Up to the engine's batch limit (engine/batch.go maxBatchPaths).
+const MAX_START_READS = 200;
 const startReads: string[] = [];
 let startReadsOpen = false;
 // Until the window closes or something is written, every read of a path
@@ -644,13 +645,22 @@ if (isAndroidApp && typeof window !== "undefined") {
     if (paths.length > 0) {
       // One request for all of them (the engine's /api/local/batch): one by
       // one they would queue behind the WebView's six connections per host.
-      const batch: Promise<Map<string, BatchResult> | null> = fetch("/api/local/batch", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ paths }),
-      })
-        .then((res) => (res.ok ? (res.json() as Promise<{ results?: BatchResult[] }>) : null))
-        .then((out) => (out?.results ? new Map(out.results.map((r) => [r.path, r])) : null))
+      // The page's <head> sent it already (app/layout.tsx), while the app's
+      // scripts loaded; this module only arrives after them.
+      const early: unknown = Reflect.get(window, "__nexoteStartBatch");
+      const answer: Promise<unknown> =
+        early instanceof Promise
+          ? early
+          : fetch("/api/local/batch", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ paths }),
+            }).then((res) => (res.ok ? res.json() : null));
+      const batch: Promise<Map<string, BatchResult> | null> = answer
+        .then((out) => {
+          const results: unknown = out && typeof out === "object" ? Reflect.get(out, "results") : null;
+          return Array.isArray(results) ? new Map((results as BatchResult[]).map((r) => [r.path, r])) : null;
+        })
         .catch(() => null);
       for (const path of paths) prefetched.set(path, batch.then((results) => results?.get(path) ?? null));
     }

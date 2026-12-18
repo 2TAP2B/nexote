@@ -24,13 +24,47 @@ type Options struct {
 	// ShareURL is the base of public share links (NEXOTE_SHARE_URL); empty =
 	// the origin. See api.Config.ShareURL.
 	ShareURL string
+	// Steps, when set, receives how long each part of Open took (the
+	// Android app's start-up timeline).
+	Steps *Steps
+}
+
+// Step is one timed part of a start.
+type Step struct {
+	Label      string
+	Start, End time.Time
+}
+
+// Steps records consecutive parts of a start; a nil *Steps records nothing.
+type Steps struct {
+	List []Step
+	last time.Time
+}
+
+// Begin starts the clock for the next Mark.
+func (s *Steps) Begin() {
+	if s != nil {
+		s.last = time.Now()
+	}
+}
+
+// Mark ends the part since the last Begin/Mark under label.
+func (s *Steps) Mark(label string) {
+	if s == nil {
+		return
+	}
+	now := time.Now()
+	s.List = append(s.List, Step{Label: label, Start: s.last, End: now})
+	s.last = now
 }
 
 // Open prepares the data directory home (registries, accounts, legacy data,
-// git sync, note file names) and returns the API handler serving it for
-// browsers at origin. It runs before anything listens, so no request can
-// observe a half-migrated directory.
+// git sync, note file names, daily notes) and returns the API handler
+// serving it for browsers at origin. It runs before anything listens; in
+// local mode the note-file housekeeping continues in the background.
 func Open(home string, origin *url.URL, opts Options) (*api.Handler, error) {
+	steps := opts.Steps
+	steps.Begin()
 	registry, err := notes.NewVaultRegistry(home)
 	if err != nil {
 		return nil, fmt.Errorf("init vault registry: %w", err)
@@ -43,6 +77,7 @@ func Open(home string, origin *url.URL, opts Options) (*api.Handler, error) {
 	if err != nil {
 		return nil, fmt.Errorf("init accounts: %w", err)
 	}
+	steps.Mark("Vaults, spaces and accounts read")
 
 	// Until the first admin adopts it, data from before spaces existed keeps
 	// its global layout: one Collections vault plus collections/collections.json.
@@ -63,6 +98,7 @@ func Open(home string, origin *url.URL, opts Options) (*api.Handler, error) {
 	if err != nil {
 		return nil, fmt.Errorf("init api: %w", err)
 	}
+	steps.Mark("API set up")
 
 	// Load the metadata lookup config (Discogs token). The handlers read the
 	// file per request, so no in-memory wiring is needed here.
@@ -97,11 +133,24 @@ func Open(home string, origin *url.URL, opts Options) (*api.Handler, error) {
 	if err := h.AdoptLegacyData(); err != nil {
 		log.Printf("adopt pre-account data: %v", err)
 	}
+	steps.Mark("Local user, git sync, pre-account data")
 
-	// Name every note file after its title. Migrates the legacy "<id>.md"
-	// layout once; afterwards it only fixes names changed outside the app.
-	normalizeNoteFileNames(h, registry, home)
-	mergeDuplicateDailies(h, home)
+	// Name every note file after its title (migrates the legacy "<id>.md"
+	// layout once; afterwards it only fixes names changed outside the app)
+	// and leave one daily note per date. Both walk every note: on a phone
+	// that is half a second, so the app's engine does it while the page
+	// loads. Safe alongside requests: renames are atomic, lookups verify
+	// the id→path index, and both hold each store's write lock.
+	housekeeping := func() {
+		normalizeNoteFileNames(h, registry, home)
+		mergeDuplicateDailies(h, home)
+	}
+	if opts.Local {
+		h.Background(housekeeping)
+	} else {
+		housekeeping()
+		steps.Mark("Note file names and daily notes checked")
+	}
 
 	// Delete notes that have been in the trash longer than the retention
 	// setting: now (in the background) and then hourly.
@@ -142,8 +191,9 @@ func prepareLegacyCollections(registry *notes.VaultRegistry, home string) error 
 
 // normalizeNoteFileNames renames note files to their titles in every vault
 // and every user's journal and home store (see Store.NormalizeFileNames).
-// Runs before the server listens, so no request can observe a half-renamed
-// vault.
+// Renames are atomic and each store's write lock is held, so requests
+// running alongside (the app's engine does this in the background) see a
+// note under its old or its new name, never neither.
 func normalizeNoteFileNames(h *api.Handler, registry *notes.VaultRegistry, home string) {
 	var stores []*notes.Store
 	vaults, err := registry.List()

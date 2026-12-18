@@ -52,6 +52,9 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
+// Mirrors the start-up prefetch in lib/api.ts (same storage key and route).
+const START_BATCH_SCRIPT = `try{var p=JSON.parse(localStorage.getItem('nexote:start-reads')||'[]');if(Array.isArray(p)&&p.length){window.__nexoteStartBatch=fetch('/api/local/batch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({paths:p})}).then(function(r){return r.ok?r.json():null}).catch(function(){return null})}}catch(e){}`;
+
 export default function RootLayout({
   children,
 }: {
@@ -70,6 +73,9 @@ export default function RootLayout({
             __html: `try{var s=localStorage.getItem('nexote:color-scheme');if(s&&s!=='default'){document.documentElement.classList.add('scheme-'+s)}}catch(e){}`,
           }}
         />
+        {/* Android app: the start's data is asked for right away, while the
+            app's scripts still load (lib/api.ts takes the answer). */}
+        {isAndroidApp && <script dangerouslySetInnerHTML={{ __html: START_BATCH_SCRIPT }} />}
       </head>
       <body>
         <ThemeProvider
