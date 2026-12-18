@@ -765,66 +765,6 @@ func (s *Store) pruneEmptyDirs(dir string) {
 	}
 }
 
-// ErrInvalidDate is returned by Daily for a date not in YYYY-MM-DD form.
-var ErrInvalidDate = errors.New("invalid date, want YYYY-MM-DD")
-
-// Daily opens-or-creates the journal note for date (YYYY-MM-DD; "" means
-// today in UTC) under "Journal". The note is titled by its date. If it already
-// exists it is returned as-is; otherwise it is created — past and future dates
-// included. The whole check-then-create runs under the write mutex so two
-// concurrent calls can never create two notes for the same date.
-// Daily opens (and creates) the day's journal note. The title is the date,
-// which the app matches days by; heading is how the note's first heading
-// names the day (the client sends its date format, empty or invalid values
-// fall back to the date) — written once at creation, so every device shows
-// the same content.
-func (s *Store) Daily(date, heading string) (Document, error) {
-	now := time.Now().UTC()
-	if date == "" {
-		date = now.Format("2006-01-02")
-	} else if _, err := time.Parse("2006-01-02", date); err != nil {
-		return Document{}, ErrInvalidDate
-	}
-	// The heading is display data: one line, no markdown surprises.
-	heading = strings.Join(strings.Fields(heading), " ")
-	if heading == "" || len(heading) > 120 {
-		heading = date
-	}
-
-	s.writeMu.Lock()
-	defer s.writeMu.Unlock()
-	defer s.afterWrite()
-
-	folder := "Journal"
-	list, err := s.List()
-	if err != nil {
-		return Document{}, err
-	}
-	for _, e := range list.Notes {
-		if e.Path == folder && e.Title == date {
-			return s.Get(e.ID)
-		}
-	}
-
-	// Create the note inline (rather than calling s.Create, which would
-	// re-acquire the write mutex and deadlock). Use the same `now` for both
-	// timestamps so updatedAt is never earlier than createdAt.
-	doc := Document{
-		Meta: Meta{
-			ID:        NewID(),
-			Title:     date,
-			Path:      folder,
-			CreatedAt: now,
-			UpdatedAt: now,
-		},
-		Body: fmt.Sprintf("## %s\n\n", heading),
-	}
-	if err := s.write(doc); err != nil {
-		return Document{}, err
-	}
-	return doc, nil
-}
-
 // --- Tags ---
 
 // TagCount is a tag name plus the number of notes that carry it.

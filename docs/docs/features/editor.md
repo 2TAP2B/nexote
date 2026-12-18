@@ -157,6 +157,8 @@ History is kept indefinitely; there is no retention limit yet.
 
 Each account has a personal journal with one note per day, titled `YYYY-MM-DD`. Open today's note with Ctrl/Cmd+D, the dashboard's **Today's journal** action or **Daily notes** in the ribbon. A calendar on the desktop dashboard and in the Daily notes view marks days that have a note; clicking another day creates its note.
 
+A day never keeps two notes. If two of them appear for the same date (for example the phone and the web app both wrote that day before they synced), Nexote merges them into one: the older note stays and gets the other's text below its own (without the second day heading), and the other note goes to the [trash](./trash), so nothing is lost. This happens when you open that day and whenever the server or the app starts; the phone and the server merge the same way, so the sync has nothing to sort out afterwards.
+
 Below the calendar, the Daily notes view lists the entries of the month shown, newest first. Each entry has a date tile (weekday and day; today's is filled), "Today", "Yesterday" or the weekday for the last week and the date for older days, and the first two lines of what you wrote. While today has no entry yet, the current month's list starts with **Write today's entry**.
 
 **Settings › Editor › Daily notes** changes how daily notes are named (for example `DD.MM.YYYY` instead of "Today" and "Yesterday"): in this list, and as the first heading of a daily note — written when the note is created, so every device shows the same text. The note titles stay `YYYY-MM-DD` so the days keep matching.

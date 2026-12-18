@@ -549,6 +549,62 @@ func TestDailyNotesOfOneDateMerge(t *testing.T) {
 	w.expectInSync()
 }
 
+// Two daily notes of one date that both sides already hold (an old race)
+// are merged at each side's start — the same way, so the next sync finds
+// the two copies equal: one note left everywhere, no offline copies. A side
+// that hasn't merged yet just takes the other's result.
+func TestDuplicateDailiesMergedOnBothSidesStayInStep(t *testing.T) {
+	for _, both := range []bool{true, false} {
+		w := newWorld(t)
+		srv, err := w.server.h.PersonalStore(w.server.user, "journal")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t0 := time.Date(2026, 12, 17, 7, 0, 0, 0, time.UTC)
+		for i, id := range []string{"dailyAAAAAAAAAAA", "dailyBBBBBBBBBBB"} {
+			created := t0.Add(time.Duration(i) * time.Hour)
+			doc := notes.Document{
+				Meta: notes.Meta{ID: id, Title: "2026-12-17", Path: notes.JournalFolder, CreatedAt: created, UpdatedAt: created},
+				Body: "## 2026-12-17\n\nentry " + string(rune('0'+i)) + "\n",
+			}
+			if err := srv.Import(doc, nil); err != nil {
+				t.Fatal(err)
+			}
+		}
+		w.sync()
+		if ids := w.phone.notesTitled("journal", "2026-12-17"); len(ids) != 2 {
+			t.Fatalf("phone holds %v before the merge", ids)
+		}
+		sides := []*peer{w.server}
+		if both {
+			sides = append(sides, w.phone)
+		}
+		for _, p := range sides {
+			s, err := p.h.PersonalStore(p.user, "journal")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n, err := s.MergeDuplicateDailies(); err != nil || n != 1 {
+				t.Fatalf("merge: %d (%v)", n, err)
+			}
+		}
+		if copies := w.sync(); copies != 0 {
+			t.Errorf("both=%v: the sync made %d offline copies", both, copies)
+		}
+		for name, p := range map[string]*peer{"phone": w.phone, "server": w.server} {
+			ids := p.notesTitled("journal", "2026-12-17")
+			if len(ids) != 1 || ids[0] != "dailyAAAAAAAAAAA" {
+				t.Fatalf("both=%v %s: daily notes %v", both, name, ids)
+			}
+			n, _ := p.note("journal", ids[0])
+			if want := "## 2026-12-17\n\nentry 0\n\nentry 1\n"; n.Body != want {
+				t.Errorf("both=%v %s: %q", both, name, n.Body)
+			}
+		}
+		w.expectInSync()
+	}
+}
+
 func TestVaultsAndSpacesTravelBothWays(t *testing.T) {
 	w := newWorld(t)
 	w.sync()

@@ -214,21 +214,3 @@ func MergeNotepad(server, other string) string {
 	}
 	return strings.Join(sections, "\n\n") + "\n"
 }
-
-// MergeDaily appends the other daily note's text, without its "## <date>"
-// heading, to the server's, unless the server already has it.
-func MergeDaily(server, other, date string) string {
-	lines := trimBlankLines(strings.Split(other, "\n"))
-	heading := regexp.MustCompile(`^##\s+` + regexp.QuoteMeta(date) + `\s*$`)
-	if len(lines) > 0 && heading.MatchString(lines[0]) {
-		lines = trimBlankLines(lines[1:])
-	}
-	rest := strings.TrimRight(strings.Join(lines, "\n"), " \t\r\n")
-	if strings.TrimSpace(rest) == "" || strings.Contains(server, rest) {
-		return server
-	}
-	if strings.TrimSpace(server) == "" {
-		return other
-	}
-	return strings.TrimRight(server, " \t\r\n") + "\n\n" + rest + "\n"
-}

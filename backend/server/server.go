@@ -101,6 +101,7 @@ func Open(home string, origin *url.URL, opts Options) (*api.Handler, error) {
 	// Name every note file after its title. Migrates the legacy "<id>.md"
 	// layout once; afterwards it only fixes names changed outside the app.
 	normalizeNoteFileNames(h, registry, home)
+	mergeDuplicateDailies(h, home)
 
 	// Delete notes that have been in the trash longer than the retention
 	// setting: now (in the background) and then hourly.
@@ -175,6 +176,24 @@ func normalizeNoteFileNames(h *api.Handler, registry *notes.VaultRegistry, home 
 	}
 	if renamed > 0 {
 		log.Printf("renamed %d note files to their titles", renamed)
+	}
+}
+
+// mergeDuplicateDailies leaves one daily note per date in every user's
+// journal (see Store.MergeDuplicateDailies): the server and the app each
+// merge, the same way, so their copies agree.
+func mergeDuplicateDailies(h *api.Handler, home string) {
+	journals, _ := filepath.Glob(filepath.Join(home, "users", "*", "journal"))
+	for _, dir := range journals {
+		s, err := h.PersonalStore(filepath.Base(filepath.Dir(dir)), "journal")
+		if err != nil {
+			continue
+		}
+		if n, err := s.MergeDuplicateDailies(); err != nil {
+			log.Printf("merge daily notes in %s: %v", dir, err)
+		} else if n > 0 {
+			log.Printf("merged %d duplicate daily notes in %s", n, dir)
+		}
 	}
 }
 

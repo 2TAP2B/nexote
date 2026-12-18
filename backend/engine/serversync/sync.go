@@ -1073,7 +1073,7 @@ func mergeBodies(key, server, other string) string {
 	if key == "notepad" {
 		return MergeNotepad(server, other)
 	}
-	return MergeDaily(server, other, key[len("daily:"):])
+	return notes.MergeDaily(server, other, key[len("daily:"):])
 }
 
 // scopeRun is the state of one scope during a run.
