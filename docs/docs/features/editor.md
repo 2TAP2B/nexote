@@ -175,7 +175,7 @@ The buttons above the tree, from left to right:
 | Sort notes | Name (A–Z), Last edited or Created (newest first). |
 | Card view | Shows each note as a small card: title, a two-line preview, when it was last edited and its first tags. Click again for compact rows. |
 | Show current note | Opens the vault and folders of the open note, scrolls to it and highlights it briefly. |
-| Collapse all / Expand all | Closes every folder and vault down to the vault names, or opens everything. |
+| Collapse / Expand | Two steps each way: Expand opens every vault with its folders closed, then every folder; Collapse closes the folders, then the vaults down to their names. |
 
 The tree follows the open note: opening a note (from search, a link or the dashboard) opens its folders so it is visible. Sort order, card view and which folders are open are remembered per device; folders with the same name in different vaults open and close independently.
 

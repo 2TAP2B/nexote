@@ -229,9 +229,10 @@ function allFolderPaths(node: TreeNode, acc: string[] = []): string[] {
 }
 
 export type TreeControls = {
-  /** Every folder and section open (vaults, shortcuts, recent, journal). */
-  allExpanded: boolean;
-  /** Collapses everything to the vault headers, or opens everything. */
+  /** What the expand/collapse button does next. */
+  nextStep: "expand" | "collapse";
+  /** One step: expanding opens the vaults (and sections) with their
+   *  folders closed, then every folder; collapsing goes back the same way. */
   toggleExpandCollapse: () => void;
   /** Shows the open note in the tree: opens its vault and folders, scrolls to it. */
   revealActive: () => void;
@@ -803,25 +804,53 @@ export default function FileTree({
         }),
     [vaults, allVaultData, stripCollectionFolders],
   );
-  const allExpanded =
+  const vaultsOpen =
     shortcutsExpanded &&
     recentExpanded &&
     journalExpanded &&
-    vaults.every((v) => vaultExpandedMap[v.id] ?? true) &&
-    sidebarFolderKeys.every((key) => openMap[key] ?? true);
+    vaults.every((v) => vaultExpandedMap[v.id] ?? true);
+  const vaultsClosed =
+    !shortcutsExpanded &&
+    !recentExpanded &&
+    !journalExpanded &&
+    vaults.every((v) => !(vaultExpandedMap[v.id] ?? true));
+  const foldersOpen = sidebarFolderKeys.every((key) => openMap[key] ?? true);
+  const anyFolderOpen = sidebarFolderKeys.some((key) => openMap[key] ?? true);
+  // Between the ends the button keeps going the way it went last.
+  const [lastStep, setLastStep] = useState<"expand" | "collapse">("expand");
+  const nextStep: "expand" | "collapse" =
+    vaultsOpen && foldersOpen ? "collapse" : vaultsClosed ? "expand" : lastStep;
 
   const toggleExpandCollapse = useCallback(() => {
-    const open = !allExpanded;
-    setOpenMap((prev) => {
-      const next = { ...prev };
-      for (const key of sidebarFolderKeys) next[key] = open;
-      return next;
-    });
-    setShortcutsExpanded(open);
-    setRecentExpanded(open);
-    setJournalExpanded(open);
-    setVaultExpandedMap(Object.fromEntries(vaults.map((v) => [v.id, open])));
-  }, [allExpanded, sidebarFolderKeys, vaults]);
+    const setFolders = (open: boolean) =>
+      setOpenMap((prev) => {
+        const next = { ...prev };
+        for (const key of sidebarFolderKeys) next[key] = open;
+        return next;
+      });
+    const setVaults = (open: boolean) => {
+      setShortcutsExpanded(open);
+      setRecentExpanded(open);
+      setJournalExpanded(open);
+      setVaultExpandedMap(Object.fromEntries(vaults.map((v) => [v.id, open])));
+    };
+    setLastStep(nextStep);
+    if (nextStep === "expand") {
+      // Step 1: the vaults, their folders closed; step 2: every folder.
+      if (!vaultsOpen) {
+        setVaults(true);
+        setFolders(false);
+      } else {
+        setFolders(true);
+      }
+    } else if (vaultsOpen && anyFolderOpen) {
+      // Step 1: back to the vaults' top level; step 2: the vault headers.
+      setFolders(false);
+    } else {
+      setVaults(false);
+      setFolders(false);
+    }
+  }, [nextStep, vaultsOpen, anyFolderOpen, sidebarFolderKeys, vaults]);
 
   const openFolderDialog = useCallback((parentPath?: string) => {
     setFolderDialog({ open: true, parentPath });
@@ -989,8 +1018,8 @@ export default function FileTree({
   });
 
   useEffect(() => {
-    onControlsReady?.({ allExpanded, toggleExpandCollapse, revealActive });
-  }, [onControlsReady, allExpanded, toggleExpandCollapse, revealActive]);
+    onControlsReady?.({ nextStep, toggleExpandCollapse, revealActive });
+  }, [onControlsReady, nextStep, toggleExpandCollapse, revealActive]);
 
   // Phone: a long press on a note or folder row opens its action sheet (the
   // row's context menu). iOS fires no contextmenu event on long press, so it

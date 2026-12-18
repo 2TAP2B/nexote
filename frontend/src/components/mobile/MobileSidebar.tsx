@@ -6,7 +6,7 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   Clock,
-  FilePlus,
+  DatabasePlus,
   FileStack,
   FolderPlus,
   Hash,
@@ -27,6 +27,7 @@ import type { SidebarView } from "@/components/Ribbon";
 import { useNotes, type TreeSort } from "@/lib/notes-context";
 import { useCanEdit } from "@/components/useCanEdit";
 import { MobileActionSheet } from "./MobileActionSheet";
+import { InputSheet } from "./InputSheet";
 
 type Props = {
   onClose: () => void;
@@ -65,11 +66,13 @@ export default function MobileSidebar({
 }: Props) {
   const fileTreeBox = useRef<HTMLDivElement>(null);
 
-  const { settings, updateSettings } = useNotes();
+  const { settings, updateSettings, createVault } = useNotes();
   // The "View" sheet: note order and compact/card rows.
   const [viewSheet, setViewSheet] = useState(false);
-  // Viewers of a shared space can't add notes or folders.
-  const { canEditSpace } = useCanEdit();
+  const [vaultSheet, setVaultSheet] = useState(false);
+  // Viewers of a shared space can't add folders; vaults also need a space
+  // that isn't the app's copy of a shared one.
+  const { canEditSpace, canChangeVaults } = useCanEdit();
 
   // Honor the Features toggles: hidden views disappear from the switcher.
   const visibleItems = RIBBON_ITEMS.filter(
@@ -99,7 +102,6 @@ export default function MobileSidebar({
 
   const activeLabel = visibleItems.find((r) => r.view === view)?.label ?? "Notes";
 
-  const newNote = () => document.getElementById("nexote-new-note-btn")?.click();
   const newFolder = () => document.getElementById("nexote-new-folder-btn")?.click();
 
   return (
@@ -193,40 +195,53 @@ export default function MobileSidebar({
           />
         </div>
 
-        {/* Bottom bar of the note tree: labeled actions (an icon alone said
-         * too little), each a full-width touch target. */}
+        {/* Bottom bar of the note tree: labeled tiles like the dashboard's
+         * quick actions. New notes come from the "+" beside each vault and
+         * folder in the tree. */}
         {view === "tree" && (
           <div
-            className="shrink-0 flex items-stretch px-1"
+            className="shrink-0 flex items-stretch gap-1.5 px-2"
             style={{
-              paddingTop: 4,
-              paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 4px)",
+              paddingTop: 8,
+              paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 8px)",
               borderTop: "1px solid var(--mob-surface)",
             }}
           >
+            {canChangeVaults() && (
+              <BarAction label="Vault" onClick={() => setVaultSheet(true)}>
+                <DatabasePlus size={20} />
+              </BarAction>
+            )}
             {canEditSpace && (
-              <>
-                <BarAction label="Note" onClick={newNote}>
-                  <FilePlus size={20} />
-                </BarAction>
-                <BarAction label="Folder" onClick={newFolder}>
-                  <FolderPlus size={20} />
-                </BarAction>
-              </>
+              <BarAction label="Folder" onClick={newFolder}>
+                <FolderPlus size={20} />
+              </BarAction>
             )}
             <BarAction label="View" onClick={() => setViewSheet(true)}>
               <SlidersHorizontal size={20} />
             </BarAction>
             <BarAction
-              label={treeControls?.allExpanded ? "Collapse" : "Expand"}
+              label={treeControls?.nextStep === "collapse" ? "Collapse" : "Expand"}
               onClick={() => treeControls?.toggleExpandCollapse()}
             >
-              {treeControls?.allExpanded ? <ChevronsDownUp size={20} /> : <ChevronsUpDown size={20} />}
+              {treeControls?.nextStep === "collapse" ? <ChevronsDownUp size={20} /> : <ChevronsUpDown size={20} />}
             </BarAction>
             <BarAction label="Settings" onClick={() => window.dispatchEvent(new CustomEvent("nexote:open-settings"))}>
               <Settings size={20} />
             </BarAction>
           </div>
+        )}
+        {vaultSheet && (
+          <InputSheet
+            title="New vault"
+            placeholder="Vault name"
+            submitLabel="Create"
+            onClose={() => setVaultSheet(false)}
+            onSubmit={(name) => {
+              setVaultSheet(false);
+              void createVault(name);
+            }}
+          />
         )}
         {viewSheet && (
           <MobileActionSheet
@@ -273,11 +288,11 @@ function BarAction({
     <button
       type="button"
       onClick={onClick}
-      className="flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg transition-colors active:bg-[var(--mob-surface)]"
-      style={{ color: "var(--mob-muted)" }}
+      className="flex min-h-[56px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl transition-[transform,background] active:scale-[0.97]"
+      style={{ background: "var(--mob-surface)", color: "var(--mob-text)" }}
     >
-      {children}
-      <span className="text-[11px] leading-none">{label}</span>
+      <span style={{ color: "var(--mob-accent)" }}>{children}</span>
+      <span className="text-[11px] font-medium leading-none">{label}</span>
     </button>
   );
 }

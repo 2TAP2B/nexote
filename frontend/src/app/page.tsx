@@ -136,7 +136,7 @@ function AppShell() {
   const [sidebarWidth, setSidebarWidth] = useState(280);
   const [collectionFormOpen, setCollectionFormOpen] = useState(false);
   const [treeControls, setTreeControls] = useState<TreeControls>({
-    allExpanded: true,
+    nextStep: "collapse",
     toggleExpandCollapse: () => {},
     revealActive: () => {},
   });
@@ -675,9 +675,9 @@ function SidebarHeader({
           disabled={!activeNote}
         />
         <ActionButton
-          label={treeControls.allExpanded ? "Collapse all" : "Expand all"}
+          label={treeControls.nextStep === "collapse" ? "Collapse" : "Expand"}
           icon={
-            treeControls.allExpanded ? (
+            treeControls.nextStep === "collapse" ? (
               <ChevronsDownUp className="h-3.5 w-3.5" />
             ) : (
               <ChevronsUpDown className="h-3.5 w-3.5" />
