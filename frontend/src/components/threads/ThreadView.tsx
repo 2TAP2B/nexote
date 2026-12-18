@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownWideNarrow, Check, ChevronLeft, CircleCheck, Clock, Copy, Hash, MessageSquareReply, MoreHorizontal, Pencil, Pin, Trash2, X } from "lucide-react";
+import { ArrowDownWideNarrow, Check, ChevronLeft, ChevronRight, CircleCheck, Clock, Copy, Hash, MessageSquareReply, MoreHorizontal, Pencil, Pin, Trash2, X } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 
 import { useAndroidBack } from "@/lib/android-back";
@@ -754,7 +754,7 @@ function ThreadPane({ vaultId, id, variant, onClose }: Props) {
 
   // Phone timeline: the stream's dot-and-line block for one post. Reused by
   // the comment page, which shows one post without the thread's other posts.
-  const timelinePost = (post: ThreadPost, i: number, list: ThreadPost[]) => {
+  const timelinePost = (post: ThreadPost, i: number, list: ThreadPost[], onTap?: () => void) => {
     const key = postKey(post);
     const first = i === 0;
     // The list may skip done posts; "Started" belongs to the thread's first.
@@ -815,6 +815,7 @@ function ThreadPane({ vaultId, id, variant, onClose }: Props) {
               onToggleSelect={() => toggleSelected(post)}
               onLongPress={() => setSheet({ kind: "post", key })}
               onSwipeLeft={post.day ? () => startComment(post) : undefined}
+              onTap={onTap}
               swipeLabel="Comment"
               swipeIcon={<MessageSquareReply size={18} />}
             />
@@ -822,6 +823,16 @@ function ThreadPane({ vaultId, id, variant, onClose }: Props) {
         </div>
       </li>
     );
+  };
+
+  // A topic with comments opens on one tap (the post or its count chip): the
+  // post on top, its comments below, scrolled to the newest one.
+  const openComments = (post: ThreadPost) => {
+    setDetailPostKey(postKey(post));
+    requestAnimationFrame(() => {
+      const list = listRef.current;
+      list?.scrollTo({ top: list.scrollHeight });
+    });
   };
 
   // The comments of one post (used by the comment page in both layouts).
@@ -901,31 +912,46 @@ function ThreadPane({ vaultId, id, variant, onClose }: Props) {
     // hide behind a count: tapping it opens the post with them.
     content = (
       <ol className="flex flex-col">
-        {shownPosts.map((post, i) => (
-          <Fragment key={`${post.day}-${post.start}`}>
-            {timelinePost(post, i, shownPosts)}
-            {post.comments.length > 0 && (
-              <li className="-mt-3 flex gap-1">
-                <span aria-hidden className="w-5 shrink-0" />
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDetailPostKey(postKey(post));
-                    requestAnimationFrame(() => listRef.current?.scrollTo({ top: 0 }));
-                  }}
-                  className="ml-2 flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium"
-                  style={{
-                    background: "var(--mob-surface)",
-                    color: "var(--mob-accent)",
-                  }}
-                >
-                  <MessageSquareReply size={13} />
-                  {post.comments.length === 1 ? "1 comment" : `${post.comments.length} comments`}
-                </button>
-              </li>
-            )}
-          </Fragment>
-        ))}
+        {shownPosts.map((post, i) => {
+          const comments = post.comments;
+          const latest = comments[comments.length - 1];
+          const open = comments.length > 0 && !selectMode ? () => openComments(post) : undefined;
+          return (
+            <Fragment key={`${post.day}-${post.start}`}>
+              {timelinePost(post, i, shownPosts, open)}
+              {open && latest && (
+                <li className="-mt-3 mb-3 flex gap-1">
+                  <span aria-hidden className="w-5 shrink-0" />
+                  {/* The count and the newest comment: what's new in the
+                      topic without opening it; one tap opens them all. */}
+                  <button
+                    type="button"
+                    onClick={open}
+                    aria-label={`${comments.length === 1 ? "1 comment" : `${comments.length} comments`}, open`}
+                    className="ml-2 flex min-w-0 flex-1 items-center gap-2 rounded-xl px-2.5 py-1.5 text-left active:opacity-70"
+                    style={{ background: "var(--mob-surface)" }}
+                  >
+                    <MessageSquareReply size={14} className="shrink-0" style={{ color: "var(--mob-accent)" }} />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-baseline gap-1.5 text-[12px]">
+                        <span className="font-semibold" style={{ color: "var(--mob-accent)" }}>
+                          {comments.length === 1 ? "1 comment" : `${comments.length} comments`}
+                        </span>
+                        <span className="tabular-nums" style={{ color: "var(--mob-muted)" }}>
+                          {latest.day === post.day ? latest.time : `${dayLabel(latest.day)} · ${latest.time}`}
+                        </span>
+                      </span>
+                      <span className="block truncate text-[13px]" style={{ color: "var(--mob-text)" }}>
+                        {postSnippet(latest.text, "Comment")}
+                      </span>
+                    </span>
+                    <ChevronRight size={16} className="shrink-0" style={{ color: "var(--mob-muted)" }} />
+                  </button>
+                </li>
+              )}
+            </Fragment>
+          );
+        })}
       </ol>
     );
   } else {

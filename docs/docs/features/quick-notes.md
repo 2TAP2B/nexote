@@ -95,7 +95,7 @@ Posts are Markdown: **bold**, *italics*, ~~strikethrough~~, lists and task lists
 
 ### Comments
 
-Each post can have comments, for discussing one topic of a thread without starting a new thread. **Swipe a post to the left**, use **Comment** in its sheet, or on desktop the comment button next to the post. A post with comments shows a chip with their count (desktop shows them right away); tapping it opens the topic with its comments on a page of their own — the header names the topic, and the composer writes another comment there. Long-press a comment to edit, copy or delete it.
+Each post can have comments, for discussing one topic of a thread without starting a new thread. **Swipe a post to the left**, use **Comment** in its sheet, or on desktop the comment button next to the post. On the phone, a post with comments shows a card under it with their count and the newest comment (when and what), so you see what's new without opening it; desktop shows the comments right away. One tap on the post or the card opens the topic with all its comments on a page of their own, scrolled to the newest one — the header names the topic, and the composer writes another comment there. Links, #tags and images in the post keep their own tap. Long-press a comment to edit, copy or delete it.
 
 Comments stay inside the thread: they don't show in the quick notes and don't move the thread's card. In the file a comment is a sub-section of its post:
 

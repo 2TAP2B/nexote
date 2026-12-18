@@ -46,6 +46,7 @@ export function MemoBubble({
   onToggleSelect,
   onLongPress,
   onSwipeLeft,
+  onTap,
   swipeLabel = "Start a thread",
   swipeIcon,
   variant = "bubble",
@@ -66,6 +67,8 @@ export function MemoBubble({
   /** Long press / right-click: opens the item's menu instead of selecting. */
   onLongPress?: () => void;
   onSwipeLeft?: () => void;
+  /** A plain tap on the bubble (not on a link, chip or image inside it). */
+  onTap?: () => void;
   swipeLabel?: string;
   swipeIcon?: ReactNode;
   variant?: "bubble" | "timeline";
@@ -158,17 +161,22 @@ export function MemoBubble({
         if (pressed.current) e.preventDefault();
       }}
       onClickCapture={(e) => {
-        if (!pressed.current && !selecting) return;
+        if (!pressed.current && !selecting) {
+          // Links, chips and images inside keep their own click.
+          if (onTap && !(e.target instanceof Element && e.target.closest("a, button, input, label"))) onTap();
+          return;
+        }
         e.preventDefault();
         e.stopPropagation();
         if (pressed.current) pressed.current = false;
         else onToggleSelect();
       }}
       className={
-        timeline
+        (timeline
           ? "relative select-none rounded-xl text-[15px] leading-relaxed transition-colors"
           : "relative select-none overflow-hidden rounded-2xl rounded-br-md text-[15px] leading-snug transition-shadow" +
-            (editing || selected ? " ring-2 ring-primary ring-offset-2 ring-offset-background" : "")
+            (editing || selected ? " ring-2 ring-primary ring-offset-2 ring-offset-background" : "")) +
+        (onTap && !selecting ? " cursor-pointer active:opacity-80" : "")
       }
       style={{
         // Timeline: text straight on the page; selected/edited posts get a tint.
