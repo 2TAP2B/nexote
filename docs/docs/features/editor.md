@@ -42,7 +42,7 @@ Clicking a chip opens the note with that title. Nexote looks in the active space
 
 Below every note, **Linked mentions** lists the notes that link to it: every note in your vaults (all spaces you can open) and your journal whose text contains `[[Its title]]`, also with a label (`[[Its title|label]]`) or a heading (`[[Its title#Heading]]`). Titles match without regard to case. Each entry shows the note's title, where it lives, and the line its link sits in; click it to open that note. Links inside code blocks don't count.
 
-On a short note the list sits at the bottom of the page, on a long one right after the text. It updates by itself when someone adds or removes a link elsewhere. In the raw markdown view it is hidden.
+On a short note the list sits at the bottom of the page, on a long one right after the text. A note nothing links to shows no list at all. It updates by itself when someone adds or removes a link elsewhere. In the raw markdown view it is hidden.
 
 ## Linking with @ and [[
 

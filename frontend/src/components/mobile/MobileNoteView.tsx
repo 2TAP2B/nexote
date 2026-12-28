@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, Braces, Ellipsis, Eye, Moon, PanelLeft, Settings, Sun, X } from "lucide-react";
+import { ArrowUp, BookOpen, Braces, Ellipsis, Eye, Moon, PanelLeft, Settings, Sun, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useTheme } from "next-themes";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -25,7 +25,7 @@ import MobileEditorToolbar from "./MobileEditorToolbar";
 import { useScrollHideChrome } from "./useScrollHideChrome";
 import { PULL_THRESHOLD, usePullDown } from "./usePullDown";
 import { useVirtualKeyboardInset, useVisualViewport } from "./useVirtualKeyboardInset";
-import { JumpButton, useScrolledAway } from "../threads/JumpButton";
+import { useScrolledAway } from "../threads/JumpButton";
 
 const MilkdownEditorWrapper = dynamic<
   React.ComponentPropsWithoutRef<typeof import("@/components/MilkdownEditor").default> & {
@@ -437,41 +437,30 @@ export default function MobileNoteView({
         />
       )}
 
-      {/* Raw/rendered toggle — floating button at the bottom right, above the
-       * keyboard (or above the bottom nav pill when the keyboard is closed).
-       * Hides with the pill on scroll-down while reading. */}
+      {/* Floating buttons at the bottom right, above the keyboard or the
+       * bottom nav pill: back to the top of a long note (off while typing),
+       * and under it the raw/rendered toggle (hides with the pill on
+       * scroll-down while reading). Both keep their places — one column,
+       * one look — so nothing jumps around when the chrome comes back. */}
       <div
-        className={"absolute z-40 " + (chromeVisible ? "pointer-events-auto" : "pointer-events-none")}
-        style={{
-          right: 16,
-          top: `calc(${vv.bottom}px - env(safe-area-inset-bottom, 0px) - 132px)`,
-          opacity: chromeVisible ? 1 : 0,
-          transform: chromeVisible ? "translateY(0)" : "translateY(24px)",
-          transition: "transform 0.25s ease, opacity 0.2s ease",
-        }}
+        className="pointer-events-none absolute z-40 flex flex-col items-center gap-3"
+        style={{ right: 16, top: `calc(${vv.bottom}px - env(safe-area-inset-bottom, 0px) - 184px)` }}
       >
-        <CircleButton
+        <FloatingButton
+          show={scrolledDown && !vv.isKeyboardOpen}
+          ariaLabel="Back to top"
+          onClick={() => editorScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" })}
+        >
+          <ArrowUp size={18} />
+        </FloatingButton>
+        <FloatingButton
+          show={chromeVisible}
           ariaLabel={rawMode ? "Rendered view" : "Raw markdown"}
           onClick={() => void switchView(!rawMode, true)}
         >
           {rawMode ? <BookOpen size={20} /> : <Braces size={20} />}
-        </CircleButton>
+        </FloatingButton>
       </div>
-
-      {/* Back to the top of a long note: small, off while typing, above the
-          raw toggle — or where the pill was while the chrome is hidden. */}
-      <JumpButton
-        show={scrolledDown && !vv.isKeyboardOpen}
-        direction="up"
-        label="Back to top"
-        onClick={() => editorScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" })}
-        className="absolute z-40"
-        style={{
-          right: 24,
-          top: `calc(${vv.bottom}px - env(safe-area-inset-bottom, 0px) - ${chromeVisible ? 176 : 64}px)`,
-          transition: "top 0.25s ease, opacity 0.2s ease, transform 0.2s ease",
-        }}
-      />
 
       {aiPanelOpen && !readOnly && (
         <AICommandPanel
@@ -653,6 +642,43 @@ function CircleButton({
         height: 40,
         background: "var(--mob-surface)",
         color: "var(--mob-text)",
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+// A round button floating over the note: fades and settles in place when
+// hidden (its slot stays, so the one above never moves).
+function FloatingButton({
+  show,
+  children,
+  onClick,
+  ariaLabel,
+}: {
+  show: boolean;
+  children: React.ReactNode;
+  onClick: () => void;
+  ariaLabel: string;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={ariaLabel}
+      aria-hidden={!show}
+      tabIndex={show ? 0 : -1}
+      onClick={onClick}
+      className={
+        "flex items-center justify-center rounded-full transition-[opacity,transform] duration-200 ease-out active:scale-95 " +
+        (show ? "pointer-events-auto scale-100 opacity-100" : "pointer-events-none scale-90 opacity-0")
+      }
+      style={{
+        width: 40,
+        height: 40,
+        background: "var(--mob-surface)",
+        color: "var(--mob-text)",
+        boxShadow: "0 1px 2px rgba(0, 0, 0, 0.08), 0 2px 8px rgba(0, 0, 0, 0.08)",
       }}
     >
       {children}

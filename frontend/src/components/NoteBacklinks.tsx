@@ -54,7 +54,8 @@ export function NoteBacklinks({ noteId, title, touch }: { noteId: string; title:
     // `links` only picks the first delay; it must not restart the effect.
   }, [noteId, titleKey]);
 
-  if (links === null) return null;
+  // Nothing links here: no section at all, the note just ends.
+  if (!links?.length) return null;
   const vaultName = (id: string) => (id === "journal" ? "Journal" : allVaults.find((v) => v.id === id)?.name ?? "");
 
   return (
@@ -66,51 +67,39 @@ export function NoteBacklinks({ noteId, title, touch }: { noteId: string; title:
       <div className="mb-2 flex items-center gap-2 border-t border-border pt-4 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
         <Link2 size={14} />
         Linked mentions
-        {links.length > 0 && <span className="font-normal">{links.length}</span>}
+        <span className="font-normal">{links.length}</span>
       </div>
-      {links.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          No notes link here yet. Link this note from another with [[{titleKey || "Title"}]].
-        </p>
-      ) : (
-        <ul className="flex flex-col gap-1">
-          {links.map((l) => {
-            const where = l.vaultId === "journal" ? "Journal" : [vaultName(l.vaultId), l.path].filter(Boolean).join(" / ");
-            const Icon = l.vaultId === "journal" ? CalendarDays : FileText;
-            return (
-              <li key={`${l.vaultId}/${l.noteId}`}>
-                <button
-                  type="button"
-                  onClick={() => void (l.vaultId === "journal" ? openJournalNote(l.noteId) : openNoteInVault(l.vaultId, l.noteId))}
-                  className={
-                    "flex w-full items-start gap-3 rounded-lg px-3 text-left transition-colors hover:bg-muted " +
-                    (touch ? "py-3" : "py-2")
-                  }
-                >
-                  <Icon size={16} className="mt-0.5 shrink-0 text-primary" />
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-baseline gap-2">
-                      <span className="truncate text-sm font-medium text-foreground">
-                        {l.title || "Untitled"}
-                      </span>
-                      {where && (
-                        <span className="truncate text-xs text-muted-foreground">
-                          {where}
-                        </span>
-                      )}
-                    </span>
-                    {l.context && (
-                      <span className="mt-0.5 line-clamp-2 block text-xs leading-relaxed text-muted-foreground">
-                        {l.context}
-                      </span>
-                    )}
+      <ul className="flex flex-col gap-1">
+        {links.map((l) => {
+          const where = l.vaultId === "journal" ? "Journal" : [vaultName(l.vaultId), l.path].filter(Boolean).join(" / ");
+          const Icon = l.vaultId === "journal" ? CalendarDays : FileText;
+          return (
+            <li key={`${l.vaultId}/${l.noteId}`}>
+              <button
+                type="button"
+                onClick={() => void (l.vaultId === "journal" ? openJournalNote(l.noteId) : openNoteInVault(l.vaultId, l.noteId))}
+                className={
+                  "flex w-full items-start gap-3 rounded-lg px-3 text-left transition-colors hover:bg-muted " +
+                  (touch ? "py-3" : "py-2")
+                }
+              >
+                <Icon size={16} className="mt-0.5 shrink-0 text-primary" />
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-baseline gap-2">
+                    <span className="truncate text-sm font-medium text-foreground">{l.title || "Untitled"}</span>
+                    {where && <span className="truncate text-xs text-muted-foreground">{where}</span>}
                   </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+                  {l.context && (
+                    <span className="mt-0.5 line-clamp-2 block text-xs leading-relaxed text-muted-foreground">
+                      {l.context}
+                    </span>
+                  )}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }
