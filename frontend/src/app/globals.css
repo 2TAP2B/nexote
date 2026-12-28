@@ -480,6 +480,27 @@ body {
   flex-direction: column;
   min-height: 100%;
 }
+/* The note's column: the editor, then its backlinks. It fills the scroll
+ * box like the editor alone did; the editor takes the free height (a click
+ * there still reaches it, editor/clickBelow.ts), so a short note's backlinks
+ * sit at the bottom of the pane and a long note's follow its text. */
+.nexote-note-flow {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.nexote-note-flow > [data-milkdown-root] {
+  flex: 1 0 auto;
+  min-height: 0;
+}
+.nexote-note-flow > [data-milkdown-root] > .milkdown {
+  flex: 1 0 auto;
+  min-height: 0;
+}
+/* The backlinks below give the end of the text room already. */
+.nexote-note-flow .milkdown .ProseMirror {
+  padding-bottom: 48px;
+}
 .milkdown .ProseMirror {
   width: 100%;
   /* Narrow "readable line length" column; unset = wide editor. */

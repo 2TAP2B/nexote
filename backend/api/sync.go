@@ -681,6 +681,25 @@ func (h *Handler) SyncMirrorVault(userID string, in SyncVault) error {
 	return h.putVault(userID, "", in)
 }
 
+// SyncMergeDailies merges the user's daily notes that share a date into
+// one (notes.Store.MergeDuplicateDailies) and tells the user's views. The
+// engine runs it around syncing the journal: a run that brings the
+// server's note of a date the device already wrote leaves two.
+func (h *Handler) SyncMergeDailies(userID string) (int, error) {
+	if err := h.localOnly(); err != nil {
+		return 0, err
+	}
+	journal, err := h.PersonalStore(userID, "journal")
+	if err != nil {
+		return 0, err
+	}
+	n, err := journal.MergeDuplicateDailies()
+	if n > 0 {
+		h.Events.publish(NoteEvent{Type: "tree-change", VaultID: "journal"}, map[string]bool{userID: true})
+	}
+	return n, err
+}
+
 // SyncDropVault removes a vault of a shared copy with its files (the
 // engine keeps what wasn't synced first). A missing vault counts as
 // removed.

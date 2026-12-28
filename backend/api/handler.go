@@ -294,6 +294,7 @@ func (h *Handler) Routes() http.Handler {
 
 	// Task routes (vault-independent, scans all vaults)
 	mux.HandleFunc("GET /api/tasks", h.listTasks)
+	mux.HandleFunc("GET /api/backlinks", h.listBacklinks)
 	mux.HandleFunc("PUT /api/tasks", h.toggleTask)
 
 	// AI proxy routes (vault-independent, forward to OpenAI-compatible APIs)
@@ -1463,7 +1464,7 @@ func (h *Handler) journalDaily(w http.ResponseWriter, r *http.Request) {
 	// Optional ?date=YYYY-MM-DD opens-or-creates that day's note; the client
 	// sends its local date so "today" follows the user's timezone. ?heading=
 	// names the created note's first heading in the client's date format.
-	doc, err := journal.Daily(r.URL.Query().Get("date"), r.URL.Query().Get("heading"))
+	doc, changed, err := journal.Daily(r.URL.Query().Get("date"), r.URL.Query().Get("heading"))
 	if errors.Is(err, notes.ErrInvalidDate) {
 		writeError(w, http.StatusBadRequest, err)
 		return
@@ -1471,6 +1472,11 @@ func (h *Handler) journalDaily(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
+	}
+	// A new day, or two notes of the day merged: the user's other windows
+	// refresh their journal (open tabs follow a merged-away note).
+	if changed {
+		h.publishTree(r, "journal")
 	}
 	writeJSON(w, http.StatusOK, toPayload(doc))
 }
@@ -1705,6 +1711,47 @@ func (h *Handler) deleteTag(w http.ResponseWriter, r *http.Request) {
 }
 
 // --- Tasks ---
+
+// BacklinkPayload is a note linking to a title, returned by GET /api/backlinks.
+type BacklinkPayload struct {
+	VaultID string `json:"vaultId"`
+	notes.Backlink
+}
+
+// listBacklinks lists the notes linking to ?title= with a [[wikilink]],
+// across every vault the user can see and their journal (where the app
+// resolves links). Each comes with the line of its first link.
+func (h *Handler) listBacklinks(w http.ResponseWriter, r *http.Request) {
+	title := strings.TrimSpace(r.URL.Query().Get("title"))
+	if title == "" {
+		writeError(w, http.StatusBadRequest, errors.New("title is required"))
+		return
+	}
+	vaults, _, err := h.accessibleVaults(currentUser(r), "")
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	result := []BacklinkPayload{}
+	add := func(vaultID string, store *notes.Store) {
+		links, err := store.Backlinks(title)
+		if err != nil {
+			return
+		}
+		for _, l := range links {
+			result = append(result, BacklinkPayload{VaultID: vaultID, Backlink: l})
+		}
+	}
+	for _, v := range vaults {
+		if store, err := h.Registry.Store(v.ID); err == nil {
+			add(v.ID, store)
+		}
+	}
+	if journal, err := h.journal(r); err == nil {
+		add("journal", journal)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"backlinks": result})
+}
 
 // TaskPayload is a task annotated with vault info, returned by GET /api/tasks.
 type TaskPayload struct {

@@ -99,7 +99,9 @@ export default function MobileApp() {
   const [openThreadRef, setOpenThreadRef] = useState<ThreadRef | null>(null);
   const threadOverlayRef = useRef<HTMLDivElement>(null);
   const closeThread = useCallback(() => setOpenThreadRef(null), []);
-  useSwipeToClose(threadOverlayRef, closeThread, openThreadRef !== null);
+  // A swipe on a post's comment page goes back to the thread, not out of it.
+  const threadBackRef = useRef<(() => boolean) | null>(null);
+  useSwipeToClose(threadOverlayRef, closeThread, openThreadRef !== null, () => threadBackRef.current?.() ?? false);
   // Collections: the gallery in its own full-screen overlay, closed the same way.
   const [openCollectionId, setOpenCollectionId] = useState<string | null>(null);
   const collectionOverlayRef = useRef<HTMLDivElement>(null);
@@ -589,6 +591,7 @@ export default function MobileApp() {
               id={openThreadRef.id}
               variant="mobile"
               onClose={closeThread}
+              backRef={threadBackRef}
             />
           </div>,
           document.body,

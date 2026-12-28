@@ -38,6 +38,12 @@ In the rendered view a link appears as a chip showing the title or the label aft
 
 Clicking a chip opens the note with that title. Nexote looks in the active space first, then in your other spaces, then in your journal. If no note has that title, it creates one. A link to a heading, such as `[[Note#Heading]]`, opens the note.
 
+## Backlinks
+
+Below every note, **Linked mentions** lists the notes that link to it: every note in your vaults (all spaces you can open) and your journal whose text contains `[[Its title]]`, also with a label (`[[Its title|label]]`) or a heading (`[[Its title#Heading]]`). Titles match without regard to case. Each entry shows the note's title, where it lives, and the line its link sits in; click it to open that note. Links inside code blocks don't count.
+
+On a short note the list sits at the bottom of the page, on a long one right after the text. It updates by itself when someone adds or removes a link elsewhere. In the raw markdown view it is hidden.
+
 ## Linking with @ and [[
 
 Typing `@` (at the start of a line or after a space or an opening parenthesis) or `[[` opens a note picker:
@@ -157,7 +163,7 @@ History is kept indefinitely; there is no retention limit yet.
 
 Each account has a personal journal with one note per day, titled `YYYY-MM-DD`. Open today's note with Ctrl/Cmd+D, the dashboard's **Today's journal** action or **Daily notes** in the ribbon. A calendar on the desktop dashboard and in the Daily notes view marks days that have a note; clicking another day creates its note.
 
-A day never keeps two notes. If two of them appear for the same date (for example the phone and the web app both wrote that day before they synced), Nexote merges them into one: the older note stays and gets the other's text below its own (without the second day heading), and the other note goes to the [trash](./trash), so nothing is lost. This happens when you open that day and whenever the server or the app starts; the phone and the server merge the same way, so the sync has nothing to sort out afterwards.
+A day never keeps two notes. If two of them appear for the same date (for example the phone and the web app both wrote that day before they synced), Nexote merges them into one: the older note stays and gets the other's text below its own (without the second day heading), and the other note goes to the [trash](./trash), so nothing is lost. This happens when you open that day, whenever the server or the app starts, and right in the sync that brings the second note to the phone; the phone and the server merge the same way, so the sync has nothing to sort out afterwards. A tab showing the note that was merged away switches to the merged note.
 
 Below the calendar, the Daily notes view lists the entries of the month shown, newest first. Each entry has a date tile (weekday and day; today's is filled), "Today", "Yesterday" or the weekday for the last week and the date for older days, and the first two lines of what you wrote. While today has no entry yet, the current month's list starts with **Write today's entry**.
 

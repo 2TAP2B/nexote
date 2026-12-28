@@ -40,6 +40,7 @@ import { ActionMenu, anchorBelow, type MenuAnchor } from "@/components/ActionMen
 import AICommandPanel from "@/components/AICommandPanel";
 import { CollectionBadge } from "@/components/collections/CollectionArt";
 import ItemHero from "@/components/collections/ItemHero";
+import { NoteBacklinks } from "@/components/NoteBacklinks";
 import { EditingNowBar } from "@/components/EditingNow";
 import { useItemActions } from "@/components/collections/useItemActions";
 import NoteHistoryPanel from "@/components/NoteHistoryPanel";
@@ -674,17 +675,22 @@ export default function EditorPane({
               readOnly={readOnly}
             />
           ) : (
-            <MilkdownEditorWrapper
-              ref={editorRef}
-              key={`${activeNote.id}-${bodyKey}`}
-              defaultValue={activeNote.body}
-              onChange={handleEditorChange}
-              aiConfig={aiConfig}
-              vaultId={isJournalNote(activeNote.id) ? "journal" : activeVault?.id ?? ""}
-              noteId={activeNote.id}
-              onAskAI={() => setAiPanelOpen(true)}
-              readOnly={readOnly}
-            />
+            // Backlinks follow the text; the column fills the pane, so a
+            // click below a short note still lands in the editor.
+            <div className="nexote-note-flow">
+              <MilkdownEditorWrapper
+                ref={editorRef}
+                key={`${activeNote.id}-${bodyKey}`}
+                defaultValue={activeNote.body}
+                onChange={handleEditorChange}
+                aiConfig={aiConfig}
+                vaultId={isJournalNote(activeNote.id) ? "journal" : activeVault?.id ?? ""}
+                noteId={activeNote.id}
+                onAskAI={() => setAiPanelOpen(true)}
+                readOnly={readOnly}
+              />
+              <NoteBacklinks key={activeNote.id} noteId={activeNote.id} title={activeNote.title} />
+            </div>
           )}
         </div>
         {/* Back to the top of a long note: small and only after scrolling a

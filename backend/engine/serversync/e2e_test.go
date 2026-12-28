@@ -549,43 +549,39 @@ func TestDailyNotesOfOneDateMerge(t *testing.T) {
 	w.expectInSync()
 }
 
-// Two daily notes of one date that both sides already hold (an old race)
-// are merged at each side's start — the same way, so the next sync finds
-// the two copies equal: one note left everywhere, no offline copies. A side
-// that hasn't merged yet just takes the other's result.
+// Two daily notes of one date (two devices wrote the day before either
+// synced, or a sync raced a new note). Only on the server: the sync run
+// that brings them to the phone merges them there and gives the server the
+// one note. On both sides, merged by each side's start: the merge is the
+// same everywhere, so the sync finds the copies equal. Either way one note
+// is left on both sides, without offline copies.
 func TestDuplicateDailiesMergedOnBothSidesStayInStep(t *testing.T) {
-	for _, both := range []bool{true, false} {
+	for _, both := range []bool{false, true} {
 		w := newWorld(t)
-		srv, err := w.server.h.PersonalStore(w.server.user, "journal")
-		if err != nil {
-			t.Fatal(err)
-		}
-		t0 := time.Date(2026, 12, 17, 7, 0, 0, 0, time.UTC)
-		for i, id := range []string{"dailyAAAAAAAAAAA", "dailyBBBBBBBBBBB"} {
-			created := t0.Add(time.Duration(i) * time.Hour)
-			doc := notes.Document{
-				Meta: notes.Meta{ID: id, Title: "2026-12-17", Path: notes.JournalFolder, CreatedAt: created, UpdatedAt: created},
-				Body: "## 2026-12-17\n\nentry " + string(rune('0'+i)) + "\n",
-			}
-			if err := srv.Import(doc, nil); err != nil {
-				t.Fatal(err)
-			}
-		}
-		w.sync()
-		if ids := w.phone.notesTitled("journal", "2026-12-17"); len(ids) != 2 {
-			t.Fatalf("phone holds %v before the merge", ids)
-		}
 		sides := []*peer{w.server}
 		if both {
 			sides = append(sides, w.phone)
 		}
+		t0 := time.Date(2026, 12, 17, 7, 0, 0, 0, time.UTC)
 		for _, p := range sides {
 			s, err := p.h.PersonalStore(p.user, "journal")
 			if err != nil {
 				t.Fatal(err)
 			}
-			if n, err := s.MergeDuplicateDailies(); err != nil || n != 1 {
-				t.Fatalf("merge: %d (%v)", n, err)
+			for i, id := range []string{"dailyAAAAAAAAAAA", "dailyBBBBBBBBBBB"} {
+				created := t0.Add(time.Duration(i) * time.Hour)
+				doc := notes.Document{
+					Meta: notes.Meta{ID: id, Title: "2026-12-17", Path: notes.JournalFolder, CreatedAt: created, UpdatedAt: created},
+					Body: "## 2026-12-17\n\nentry " + string(rune('0'+i)) + "\n",
+				}
+				if err := s.Import(doc, nil); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if both {
+				if n, err := s.MergeDuplicateDailies(); err != nil || n != 1 {
+					t.Fatalf("merge: %d (%v)", n, err)
+				}
 			}
 		}
 		if copies := w.sync(); copies != 0 {

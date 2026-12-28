@@ -31,12 +31,13 @@ var dailyTitle = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 // written once at creation, so every device shows the same content. The
 // check-then-create runs under the write mutex, so concurrent calls never
 // create two notes; notes the date already has twice are merged first.
-func (s *Store) Daily(date, heading string) (Document, error) {
+// changed reports a new note or a merge (the journal's listing changed).
+func (s *Store) Daily(date, heading string) (doc Document, changed bool, err error) {
 	now := time.Now().UTC()
 	if date == "" {
 		date = now.Format("2006-01-02")
 	} else if _, err := time.Parse("2006-01-02", date); err != nil {
-		return Document{}, ErrInvalidDate
+		return Document{}, false, ErrInvalidDate
 	}
 	// The heading is display data: one line, no markdown surprises.
 	heading = strings.Join(strings.Fields(heading), " ")
@@ -50,15 +51,16 @@ func (s *Store) Daily(date, heading string) (Document, error) {
 
 	byDate, err := s.dailyIDs()
 	if err != nil {
-		return Document{}, err
+		return Document{}, false, err
 	}
 	if ids := byDate[date]; len(ids) > 0 {
-		return s.mergeDailiesLocked(date, ids)
+		doc, err := s.mergeDailiesLocked(date, ids)
+		return doc, len(ids) > 1, err
 	}
 
 	// Created inline (s.Create would take the write mutex again). One `now`
 	// for both timestamps so updatedAt is never earlier than createdAt.
-	doc := Document{
+	doc = Document{
 		Meta: Meta{
 			ID:        NewID(),
 			Title:     date,
@@ -69,9 +71,9 @@ func (s *Store) Daily(date, heading string) (Document, error) {
 		Body: fmt.Sprintf("## %s\n\n", heading),
 	}
 	if err := s.write(doc); err != nil {
-		return Document{}, err
+		return Document{}, false, err
 	}
-	return doc, nil
+	return doc, true, nil
 }
 
 // MergeDuplicateDailies merges every date with more than one daily note

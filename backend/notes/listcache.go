@@ -36,7 +36,7 @@ const (
 	cacheFileName = "notes.json"
 	// cacheVersion changes whenever cachedNote or Entry change shape or
 	// meaning; an older file is then ignored and rebuilt.
-	cacheVersion = 3
+	cacheVersion = 4
 	// stableAfter is how old a file's mtime must be for its entry to be
 	// trusted on the next listing (above every common mtime granularity).
 	stableAfter = 3 * time.Second
@@ -54,6 +54,14 @@ type cachedNote struct {
 	Entry  Entry        `json:"e"`
 	Share  string       `json:"sh,omitempty"`
 	Tasks  []cachedTask `json:"t,omitempty"`
+	Links  []cachedLink `json:"ln,omitempty"`
+}
+
+// cachedLink is a [[wikilink]] a note makes: the linked title (lower case)
+// and the line it sits in, as plain text.
+type cachedLink struct {
+	Target  string `json:"t"`
+	Context string `json:"x"`
 }
 
 type cachedTask struct {
@@ -130,6 +138,7 @@ func (s *Store) cachedNoteAt(p, rel string, d fs.DirEntry) (cachedNote, bool) {
 		n.Entry = entryOf(doc)
 		n.Share = doc.Meta.Share
 		n.Tasks = tasksOf(doc.Body)
+		n.Links = linksOf(doc.Body)
 	}
 	c.mu.Lock()
 	// Unchanged (an unstable entry re-read with the same result) doesn't

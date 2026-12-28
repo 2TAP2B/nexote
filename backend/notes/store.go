@@ -173,8 +173,9 @@ func (s *Store) List() (ListResult, error) {
 	return list, err
 }
 
-// scan is List plus each listed note's task lines, by note id.
-func (s *Store) scan() (ListResult, map[string][]cachedTask, error) {
+// scan is List plus each listed note's cached details (task lines,
+// links), by note id.
+func (s *Store) scan() (ListResult, map[string]cachedNote, error) {
 	var notes []Entry = []Entry{}
 	var folders []FolderEntry = []FolderEntry{}
 
@@ -185,7 +186,7 @@ func (s *Store) scan() (ListResult, map[string][]cachedTask, error) {
 	// after a crash in between; the newest version wins.
 	pos := make(map[string]int)
 	mod := make(map[string]time.Time)
-	tasks := map[string][]cachedTask{}
+	details := map[string]cachedNote{}
 	seen := map[string]bool{}
 
 	err := filepath.WalkDir(s.Dir, func(p string, d os.DirEntry, err error) error {
@@ -234,7 +235,7 @@ func (s *Store) scan() (ListResult, map[string][]cachedTask, error) {
 				(entry.UpdatedAt.Equal(prev.UpdatedAt) && mtime.After(mod[id]))
 			if newer {
 				notes[i] = entry
-				tasks[id] = n.Tasks
+				details[id] = n
 				idx[id] = p
 				mod[id] = mtime
 			}
@@ -243,7 +244,7 @@ func (s *Store) scan() (ListResult, map[string][]cachedTask, error) {
 		pos[id] = len(notes)
 		mod[id] = mtime
 		idx[id] = p
-		tasks[id] = n.Tasks
+		details[id] = n
 		notes = append(notes, entry)
 		return nil
 	})
@@ -266,7 +267,7 @@ func (s *Store) scan() (ListResult, map[string][]cachedTask, error) {
 	s.index = idx
 	s.mu.Unlock()
 
-	return ListResult{Notes: notes, Folders: folders, Shares: shares}, tasks, nil
+	return ListResult{Notes: notes, Folders: folders, Shares: shares}, details, nil
 }
 
 // Get returns the full document for id.
@@ -973,7 +974,7 @@ func (s *Store) Tasks() ([]Task, error) {
 	}
 	var tasks []Task
 	for _, e := range list.Notes {
-		for _, t := range byID[e.ID] {
+		for _, t := range byID[e.ID].Tasks {
 			tasks = append(tasks, Task{
 				NoteID:    e.ID,
 				NoteTitle: e.Title,

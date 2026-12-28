@@ -9,6 +9,7 @@ import type { MilkdownEditorHandle, AIConfig } from "@/components/MilkdownEditor
 import AICommandPanel from "@/components/AICommandPanel";
 import { ActionMenu, anchorBelow, type MenuAnchor } from "@/components/ActionMenu";
 import ItemHero from "@/components/collections/ItemHero";
+import { NoteBacklinks } from "@/components/NoteBacklinks";
 import { EditingNowBar } from "@/components/EditingNow";
 import { useItemActions } from "@/components/collections/useItemActions";
 import RawMarkdownTextarea from "@/components/RawMarkdownTextarea";
@@ -408,18 +409,21 @@ export default function MobileNoteView({
             readOnly={readOnly}
           />
         ) : (
-          <MilkdownEditorWrapper
-            ref={editorRef}
-            key={`${activeNote.id}-${bodyKey}`}
-            defaultValue={activeNote.body}
-            onChange={handleEditorChange}
-            aiConfig={aiConfig}
-            vaultId={isJournalNote(activeNote.id) ? "journal" : activeVault?.id ?? ""}
-            noteId={activeNote.id}
-            mobile
-            onAskAI={() => setAiPanelOpen(true)}
-            readOnly={readOnly}
-          />
+          <div className="nexote-note-flow">
+            <MilkdownEditorWrapper
+              ref={editorRef}
+              key={`${activeNote.id}-${bodyKey}`}
+              defaultValue={activeNote.body}
+              onChange={handleEditorChange}
+              aiConfig={aiConfig}
+              vaultId={isJournalNote(activeNote.id) ? "journal" : activeVault?.id ?? ""}
+              noteId={activeNote.id}
+              mobile
+              onAskAI={() => setAiPanelOpen(true)}
+              readOnly={readOnly}
+            />
+            <NoteBacklinks key={activeNote.id} noteId={activeNote.id} title={activeNote.title} touch />
+          </div>
         )}
       </div>
 

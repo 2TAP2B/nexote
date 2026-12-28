@@ -400,6 +400,16 @@ export type TagCount = {
   count: number;
 };
 
+// A note linking to another with a [[wikilink]] (GET /api/backlinks):
+// `context` is the line of its first link as plain text.
+export type Backlink = {
+  vaultId: string; // "journal" for the user's journal
+  noteId: string;
+  title: string;
+  path: string;
+  context: string;
+};
+
 export type TaskItem = {
   vaultId: string;
   vaultName: string;
@@ -928,6 +938,10 @@ export const api = {
     request<{ removed: number }>(`${vaultBase(vaultId)}/tags/${encodeURIComponent(tag)}`, {
       method: "DELETE",
     }),
+
+  // Notes linking to `title`, across every vault the user can see + journal.
+  backlinks: (title: string) =>
+    request<{ backlinks: Backlink[] | null }>(`/api/backlinks?${new URLSearchParams({ title })}`),
 
   // --- Tasks (vault-independent: the user's vaults, one space when given, + journal) ---
   listTasks: (spaceId?: string) =>

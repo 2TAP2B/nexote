@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowDownWideNarrow, Check, ChevronLeft, ChevronRight, CircleCheck, Clock, Copy, Hash, MessageSquareReply, MoreHorizontal, Pencil, Pin, Trash2, X } from "lucide-react";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState, type RefObject } from "react";
 
 import { useAndroidBack } from "@/lib/android-back";
 import { isAndroidApp } from "@/lib/app-info";
@@ -53,7 +53,16 @@ import { ShareTagDialog } from "./ShareTagDialog";
 // delete); swiping a post left (or its hover button on desktop) comments on
 // it. The header's select button picks several posts to copy or delete.
 
-type Props = { vaultId: string; id: string; variant: "mobile" | "desktop"; onClose: () => void };
+type Props = {
+  vaultId: string;
+  id: string;
+  variant: "mobile" | "desktop";
+  onClose: () => void;
+  // Set to "go back one level" by the view: true when it did (the comment
+  // page closed), false when the host should close the thread. The phone
+  // overlay's swipe-right uses it.
+  backRef?: RefObject<(() => boolean) | null>;
+};
 
 const REPLY_LABELS: ComposerLabels = {
   send: "Reply",
@@ -161,7 +170,7 @@ export default function ThreadView(props: Props) {
   return <ThreadPane key={`${props.vaultId}/${props.id}`} {...props} />;
 }
 
-function ThreadPane({ vaultId, id, variant, onClose }: Props) {
+function ThreadPane({ vaultId, id, variant, onClose, backRef }: Props) {
   const { openNoteInVault, openTab } = useNotes();
   const { threads, loaded, error: loadError } = useThreads(vaultId);
   const thread = threads.find((t) => t.id === id) ?? null;
@@ -283,6 +292,17 @@ function ThreadPane({ vaultId, id, variant, onClose }: Props) {
   // Back steps out of the comment page, selection, full screen and the menu
   // before the host closes the thread.
   useAndroidBack(() => setDetailPostKey(null), detailPostKey !== null);
+  useEffect(() => {
+    if (!backRef) return;
+    backRef.current = () => {
+      if (detailPostKey === null) return false;
+      setDetailPostKey(null);
+      return true;
+    };
+    return () => {
+      backRef.current = null;
+    };
+  }, [backRef, detailPostKey]);
   useAndroidBack(clearSelection, selectMode);
   useAndroidBack(() => setFullscreen(false), fullscreen);
   useAndroidBack(() => setMenuOpen(false), menuOpen && !mobile);

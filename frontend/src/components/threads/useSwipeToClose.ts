@@ -41,9 +41,19 @@ function canStart(root: HTMLElement, target: EventTarget | null): boolean {
   return true;
 }
 
-export function useSwipeToClose<T extends HTMLElement>(ref: RefObject<T | null>, onClose: () => void, enabled = true) {
+// `back`, when given, runs first on a completed swipe: true means the
+// overlay went back a level itself (a thread's comment page → the thread)
+// and stays open, so it slides back in instead of closing.
+export function useSwipeToClose<T extends HTMLElement>(
+  ref: RefObject<T | null>,
+  onClose: () => void,
+  enabled = true,
+  back?: () => boolean,
+) {
   const close = useRef(onClose);
   close.current = onClose;
+  const goBack = useRef(back);
+  goBack.current = back;
 
   useEffect(() => {
     const el = ref.current;
@@ -137,11 +147,13 @@ export function useSwipeToClose<T extends HTMLElement>(ref: RefObject<T | null>,
         if (done) return;
         done = true;
         el.removeEventListener("transitionend", finish);
-        if (commit) {
+        if (commit && !goBack.current?.()) {
           // The overlay unmounts; its styles go with it.
           close.current();
           return;
         }
+        // Snapped back, or went back a level: the overlay stays.
+        closing = false;
         el.style.transition = "";
         el.style.transform = "";
         el.style.willChange = "";

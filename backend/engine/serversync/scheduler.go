@@ -353,8 +353,9 @@ func (s *Service) syncOnce(ctx context.Context, c *credentials) (*run, error) {
 		local = s.localHook(local)
 	}
 	r := &run{ctx: ctx, local: local, remote: remote, st: st, now: s.now,
-		mirror: localSide{h: h, user: user},
-		rekey:  func(spaces, vaults map[string]string) error { return h.SyncRekey(user, spaces, vaults) }}
+		mirror:       localSide{h: h, user: user},
+		rekey:        func(spaces, vaults map[string]string) error { return h.SyncRekey(user, spaces, vaults) },
+		mergeDailies: func() (int, error) { return h.SyncMergeDailies(user) }}
 	save := func() error {
 		if cur, err := s.current(); err != nil || cur == nil || cur.Token != c.Token {
 			return errStopped
@@ -392,6 +393,23 @@ func (s *Service) syncOnce(ctx context.Context, c *credentials) (*run, error) {
 		}
 		if err := save(); err != nil {
 			return r, err
+		}
+		if scope == "journal" && r.mergeDailies != nil {
+			// Both sides wrote a date's daily note while the run was under
+			// way (the server's arrived after the device's went up): the
+			// device now holds two. Merge them like every side does, then
+			// sync the journal once more so the server has the one note too.
+			n, err := r.mergeDailies()
+			if err != nil {
+				log.Printf("sync: merging daily notes: %v", err)
+			} else if n > 0 {
+				if err := r.syncScope(scope); err != nil {
+					return r, err
+				}
+				if err := save(); err != nil {
+					return r, err
+				}
+			}
 		}
 	}
 	// Scopes that no longer exist on the device keep no base. A copy of a

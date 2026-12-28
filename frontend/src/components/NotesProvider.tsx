@@ -1758,6 +1758,10 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
     [activeVaultId, refresh],
   );
 
+  // Journal ids the last listing held: an open tab whose note the next
+  // listing drops was deleted or merged away elsewhere (two daily notes of
+  // one date become one), not just created after the listing started.
+  const listedJournalRef = useRef<Set<string> | null>(null);
   const refreshJournal = useCallback(async () => {
     try {
       const list = await api.journalList();
@@ -1766,10 +1770,50 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
       const notes = list.notes ?? [];
       setJournalNotes(notes);
       for (const n of notes) journalIdsRef.current.add(n.id);
+      const listed = new Set(notes.map((n) => n.id));
+      const before = listedJournalRef.current;
+      listedJournalRef.current = listed;
+      if (!before) return;
+      for (const id of openTabsRef.current) {
+        if (!before.has(id) || listed.has(id)) continue;
+        // A daily note merged into another of its date: that one takes the tab.
+        const title = notesByIdRef.current[id]?.title ?? notes.find((n) => n.id === id)?.title;
+        const kept = title && /^\d{4}-\d{2}-\d{2}$/.test(title) ? notes.find((n) => n.title === title) : undefined;
+        if (kept) followJournalNoteRef.current(id, kept.id);
+        else closeTabRef.current(id);
+      }
     } catch {
       // Journal store may not be available yet — ignore.
     }
   }, []);
+
+  // Moves an open journal tab from a note that is gone to the note that
+  // took its place (same position; active stays active).
+  const followJournalNoteRef = useRef<(from: string, to: string) => void>(() => {});
+  followJournalNoteRef.current = (from: string, to: string) => {
+    setOpenTabs((prev) => {
+      const at = prev.indexOf(from);
+      if (at < 0) return prev;
+      const next = prev.filter((t) => t !== to);
+      next.splice(next.indexOf(from), 1, to);
+      return next;
+    });
+    if (activeIdRef.current === from) {
+      setActiveId(to);
+      replaceNoteUrl(to, null, true);
+    }
+    setNotesById((prev) => {
+      const next = { ...prev };
+      delete next[from];
+      return next;
+    });
+    if (!notesByIdRef.current[to]) {
+      void api
+        .journalGet(to)
+        .then((note) => setNotesById((prev) => ({ ...prev, [note.id]: note })))
+        .catch(() => {});
+    }
+  };
 
   useEffect(() => {
     void refreshJournal();

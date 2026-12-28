@@ -57,6 +57,9 @@ type run struct {
 	now    func() time.Time
 	// rekey re-keys the device's spaces and vaults (local only).
 	rekey func(spaces, vaults map[string]string) error
+	// mergeDailies merges the device's daily notes that share a date
+	// (local only); nil in tests that don't need it.
+	mergeDailies func() (int, error)
 	// union is set when this run merges without a base (a side was
 	// restored from a backup).
 	union bool

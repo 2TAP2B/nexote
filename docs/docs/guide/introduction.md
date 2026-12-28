@@ -28,7 +28,7 @@ Nexote is developed for a private network. The author runs it behind a local DNS
 Much of the vocabulary and behavior comes from Obsidian:
 
 - Notes are grouped in **vaults**, which are directories of markdown files with nested folders.
-- Notes link to each other with `[[Title]]` wikilinks.
+- Notes link to each other with `[[Title]]` wikilinks; each note lists the notes linking to it (backlinks).
 - Tags are written inline as `#tag`, tasks as `- [ ]` checklist lines.
 - There is a command palette, a daily note (the journal), bookmarks and a table of contents.
 - The settings follow the Obsidian 1.11 layout: pages of grouped rows, each change applies immediately, there is no save button.
@@ -46,7 +46,7 @@ Nexote stores everything under one data directory (`NEXOTE_HOME`, by default `~/
 
 The following are not implemented yet and are tracked as planned work:
 
-- Updating `[[links]]` when a note is renamed, and a backlinks pane.
+- Updating `[[links]]` when a note is renamed.
 - Note templates and journal settings (date format, folder, template).
 - A choice of default location for new notes.
 - Retention limits for note history.

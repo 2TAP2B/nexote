@@ -52,7 +52,7 @@ func TestDuplicateDailiesMergeIntoOne(t *testing.T) {
 		t.Errorf("trash %+v, want the merged note", trash)
 	}
 	// Opening the day finds the one note; a second pass changes nothing.
-	if d, err := s.Daily("2026-12-17", ""); err != nil || d.Meta.ID != "server" {
+	if d, _, err := s.Daily("2026-12-17", ""); err != nil || d.Meta.ID != "server" {
 		t.Fatalf("Daily: %s (%v)", d.Meta.ID, err)
 	}
 	if n, _ := s.MergeDuplicateDailies(); n != 0 {
@@ -70,7 +70,7 @@ func TestDailyMergesDuplicatesOfItsDate(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	d, err := s.Daily("2026-12-18", "")
+	d, _, err := s.Daily("2026-12-18", "")
 	if err != nil {
 		t.Fatal(err)
 	}
