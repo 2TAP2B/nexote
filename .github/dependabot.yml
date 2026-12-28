@@ -1,0 +1,87 @@
+# Weekly dependency updates. Minor and patch updates arrive as one grouped PR
+# per ecosystem and directory; major updates come one per PR, since they
+# usually need code changes. Every PR is checked by .github/workflows/ci.yml.
+# Merging releases nothing: updates ship with the next v* tag.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /backend
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      go:
+        update-types: [minor, patch]
+    ignore:
+      # v0.17 is the newest release that builds with Go 1.25 (flake.nix,
+      # Dockerfile); newer ones need a newer Go.
+      - dependency-name: github.com/go-webauthn/webauthn
+        versions: [">=0.18.0"]
+    commit-message:
+      prefix: "deps(backend)"
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      frontend:
+        update-types: [minor, patch]
+    ignore:
+      # Types follow the Node major in use (22: flake.nix, Dockerfile, CI).
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
+    commit-message:
+      prefix: "deps(frontend)"
+
+  - package-ecosystem: npm
+    directory: /docs
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      docs:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
+    commit-message:
+      prefix: "deps(docs)"
+
+  - package-ecosystem: gradle
+    directory: /android
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      android:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "deps(android)"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "deps(ci)"
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    ignore:
+      # Go and Node versions move together with flake.nix and the workflows,
+      # by hand; only patch-level image updates come from here.
+      - dependency-name: golang
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: node
+        update-types: [version-update:semver-major]
+    commit-message:
+      prefix: "deps(docker)"
