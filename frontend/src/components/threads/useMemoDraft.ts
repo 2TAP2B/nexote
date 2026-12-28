@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { transcriptionConfig } from "@/lib/ai";
+import { cleanUpDictation, dictationCleanup, transcriptionConfig } from "@/lib/ai";
 import { api } from "@/lib/api";
 import { toWav16k } from "@/lib/audio-wav";
 import { cacheImage } from "@/lib/image-cache";
@@ -52,6 +52,8 @@ export function useMemoDraft<E extends { text: string }>({
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [transcribing, setTranscribing] = useState(false);
+  // The transcript is with the chat model for its cleanup.
+  const [cleaning, setCleaning] = useState(false);
   // A recording whose transcription failed, kept for "Retry".
   const [failedClip, setFailedClip] = useState<VoiceClip | null>(null);
   const transcribeAbort = useRef<AbortController | null>(null);
@@ -224,7 +226,21 @@ export function useMemoDraft<E extends { text: string }>({
         setError("No speech was recognized.");
         return;
       }
-      setInput((current) => (current.trim() ? `${current.replace(/\s+$/, "")} ${text}` : text));
+      // Fillers and false starts out (Settings › AI › Clean up dictation).
+      // A failed cleanup keeps the raw transcript; it is never lost.
+      let message = text;
+      const cleanup = dictationCleanup(settings);
+      if (cleanup) {
+        setCleaning(true);
+        try {
+          message = (await cleanUpDictation(cleanup, text, abort.signal)) ?? text;
+        } catch (e) {
+          if (abort.signal.aborted) return;
+          setError(errorText(e, "Cleanup failed") + " — the raw transcript is in the box.");
+        }
+        if (abort.signal.aborted) return;
+      }
+      setInput((current) => (current.trim() ? `${current.replace(/\s+$/, "")} ${message}` : message));
       if (canFocus()) inputRef.current?.focus({ preventScroll: true });
     } catch (e) {
       if (abort.signal.aborted) return;
@@ -233,6 +249,7 @@ export function useMemoDraft<E extends { text: string }>({
     } finally {
       if (transcribeAbort.current === abort) transcribeAbort.current = null;
       setTranscribing(false);
+      setCleaning(false);
     }
   };
 
@@ -260,9 +277,16 @@ export function useMemoDraft<E extends { text: string }>({
     recorder.cancel();
     transcribeAbort.current?.abort();
     setTranscribing(false);
+    setCleaning(false);
   };
 
-  const voiceState: VoiceState = recorder.recording ? "recording" : transcribing ? "transcribing" : "idle";
+  const voiceState: VoiceState = recorder.recording
+    ? "recording"
+    : cleaning
+      ? "cleaning"
+      : transcribing
+        ? "transcribing"
+        : "idle";
 
   return {
     inputRef,

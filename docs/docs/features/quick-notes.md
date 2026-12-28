@@ -82,6 +82,7 @@ While the composer is empty, a microphone button takes the place of the send but
 - Browsers only allow microphone access on https origins or `localhost`. Over plain http the button explains this instead of recording.
 - A recording stops automatically after 10 minutes. The server accepts audio files up to 25 MB.
 - If the transcription fails, the recording is kept so you can retry or discard it.
+- With an AI connection set up, the transcript is **cleaned up** before it lands in the composer, like Wispr Flow does: filler words ("ähm", "uh"), stutters, false starts and self-corrections disappear, and punctuation is fixed. The composer shows "Cleaning up…" meanwhile. The prompt can be changed or turned off in **Settings › AI › Dictation cleanup**, see [AI](./ai#dictation-cleanup). If the cleanup fails, you get the raw transcript and a note saying so.
 
 ## Threads
 

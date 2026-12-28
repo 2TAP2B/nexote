@@ -44,7 +44,7 @@ export type Attachment = {
 const MENTION_QUERY = /(?:^|\s)@([^\s@[\]]*)$/;
 const COMPACT_MAX_HEIGHT = 160;
 
-export type VoiceState = "idle" | "recording" | "transcribing";
+export type VoiceState = "idle" | "recording" | "transcribing" | "cleaning";
 
 /** The composer's wording: what is written, and where it goes. */
 export type ComposerLabels = {
@@ -326,7 +326,7 @@ export function MemoComposer({
           <>
             <Loader2 size={16} className="shrink-0 animate-spin" style={{ color: "var(--mob-muted)" }} />
             <span className="truncate text-sm" style={{ color: "var(--mob-muted)" }}>
-              Transcribing…
+              {voice.state === "cleaning" ? "Cleaning up…" : "Transcribing…"}
             </span>
           </>
         )}

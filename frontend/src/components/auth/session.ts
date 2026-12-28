@@ -36,6 +36,8 @@ const AI_SETTINGS = [
   "aiTranscribeBaseUrl",
   "aiTranscribeApiKey",
   "aiTranscribeLanguage",
+  "aiCleanupDictation",
+  "aiCleanupPrompt",
 ];
 // … and choices pointing at that account's vaults.
 const VAULT_CHOICES = ["memoNoteVault", "memoNoteFolder", "notepadVault", "notepadFolder"];

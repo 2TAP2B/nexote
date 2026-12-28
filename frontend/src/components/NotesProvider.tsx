@@ -69,6 +69,11 @@ export type AppSettings = {
   aiTranscribeApiKey: string;
   // Spoken language as an ISO-639-1 code ("de"); "" lets the model detect it.
   aiTranscribeLanguage: string;
+  // Voice memos: the chat model turns the transcript into a clean message
+  // (fillers, false starts out) before it lands in the composer; needs the
+  // AI connection. Prompt "" = lib/ai.ts DEFAULT_DICTATION_PROMPT.
+  aiCleanupDictation: boolean;
+  aiCleanupPrompt: string;
   // General — what the app shows when it starts: where you left off (open
   // tabs, active note, its vault) or the dashboard.
   startPage: StartPage;
@@ -129,6 +134,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   aiTranscribeBaseUrl: "",
   aiTranscribeApiKey: "",
   aiTranscribeLanguage: "",
+  aiCleanupDictation: true,
+  aiCleanupPrompt: "",
   startPage: "last",
   editorFontFamily: "",
   headingOnNewNote: true,
