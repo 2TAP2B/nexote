@@ -92,6 +92,7 @@ import { highlightPlugins, highlightSchema, toggleHighlightCommand } from "./edi
 import { insertPdfCommand, pdfFiles, pdfPlugins, pdfSchema } from "./editor/pdfEmbed";
 import { imageBlockAltSchema } from "./editor/imageBlock";
 import { wikilinkPlugins } from "./editor/wikilink";
+import { taskFieldPlugins } from "./editor/taskFields";
 import { useVisualViewport } from "./mobile/useVirtualKeyboardInset";
 
 import {
@@ -1784,6 +1785,7 @@ const MilkdownEditor = forwardRef<MilkdownEditorHandle, MilkdownEditorProps>(
 
       // [[Wikilinks]]: parse/serialize them and render chips.
       crepe.editor.use(wikilinkPlugins);
+      crepe.editor.use(taskFieldPlugins);
       // Callouts ("> [!info]") and ==highlights==: always parsed, so files
       // round-trip unchanged even with the setting off (it only changes the
       // look and the menus).

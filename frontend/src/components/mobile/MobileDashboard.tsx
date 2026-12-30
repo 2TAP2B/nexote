@@ -19,6 +19,7 @@ import {
 import { dashActions, dashLayout, QUICK_ACTIONS, type DashSection } from "@/lib/dashboard";
 import { useNotes } from "@/lib/notes-context";
 import { isThreadMeta, openThread, replyLabel, threadPreview, type Thread } from "@/lib/threads";
+import { activeOpenTasks, dayLabel } from "@/lib/tasks";
 import { QuickActionIcon, useQuickActions } from "@/components/dashboardActions";
 import { useOpenThreads, useSharedTags } from "@/components/threads/useAllThreads";
 import { isPriorityLevel, PriorityDot } from "@/components/threads/priority";
@@ -157,7 +158,7 @@ export default function MobileDashboard({
   };
 
   const openTasks = useMemo(
-    () => tasks.filter((t) => !t.checked),
+    () => activeOpenTasks(tasks),
     [tasks],
   );
 
@@ -429,7 +430,7 @@ export default function MobileDashboard({
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      void toggleTaskItem(t.vaultId, t.noteId, t.line, !t.checked);
+                      void toggleTaskItem(t, !t.checked);
                     }}
                     className="flex shrink-0 items-center justify-center"
                     style={{ width: 22, height: 22, borderRadius: 6, border: `2px solid var(--mob-accent)`, background: "transparent" }}
@@ -444,7 +445,7 @@ export default function MobileDashboard({
                     </span>
                     {!compact && (
                       <span className="truncate text-xs" style={{ color: "var(--mob-muted)" }}>
-                        {t.noteTitle || "Untitled"}
+                        {t.due ? `${dayLabel(t.due)} · ` : ""}{t.noteTitle || "Untitled"}
                       </span>
                     )}
                   </button>

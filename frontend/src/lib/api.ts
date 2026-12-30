@@ -410,12 +410,29 @@ export type Backlink = {
   context: string;
 };
 
-export type TaskItem = {
+/** A task's optional details (Dataview inline fields in its line); absent = not set. */
+export type TaskFields = {
+  /** YYYY-MM-DD: the task stays out of the open lists until then. */
+  start?: string;
+  due?: string;
+  priority?: TaskPriority;
+  /** YYYY-MM-DD HH:MM, local time. */
+  reminder?: string;
+  /** "every week", "every 2 days", … */
+  repeat?: string;
+};
+
+export type TaskPriority = "highest" | "high" | "medium" | "low" | "lowest";
+
+export type TaskItem = TaskFields & {
   vaultId: string;
   vaultName: string;
   noteId: string;
   noteTitle: string;
+  /** The task without its fields. */
   text: string;
+  /** The whole text after the checkbox, as in the note: identifies the line. */
+  raw: string;
   checked: boolean;
   line: number;
   createdAt: string;
@@ -946,10 +963,23 @@ export const api = {
   // --- Tasks (vault-independent: the user's vaults, one space when given, + journal) ---
   listTasks: (spaceId?: string) =>
     request<{ tasks: TaskItem[] }>(`/api/tasks${spaceId ? `?${new URLSearchParams({ space: spaceId })}` : ""}`),
-  toggleTask: (vaultId: string, noteId: string, line: number, checked: boolean) =>
+  // Ticking a recurring task adds its next copy; `today` (local) dates one
+  // without dates. A note edited since → 409 (the task is looked up by `raw`).
+  toggleTask: (task: Pick<TaskItem, "vaultId" | "noteId" | "line" | "raw">, checked: boolean, today: string) =>
     request<Note>("/api/tasks", {
       method: "PUT",
-      body: JSON.stringify({ vaultId, noteId, line, checked }),
+      body: JSON.stringify({ vaultId: task.vaultId, noteId: task.noteId, line: task.line, raw: task.raw, checked, today }),
+    }),
+  updateTask: (task: Pick<TaskItem, "vaultId" | "noteId" | "line" | "raw">, text: string, fields: TaskFields) =>
+    request<Note>("/api/tasks", {
+      method: "PATCH",
+      body: JSON.stringify({ vaultId: task.vaultId, noteId: task.noteId, line: task.line, raw: task.raw, text, ...fields }),
+    }),
+  /** Adds a task to the daily note of `date` (created when missing); returns that note. */
+  createTask: (date: string, heading: string, text: string, fields: TaskFields) =>
+    request<Note>("/api/tasks", {
+      method: "POST",
+      body: JSON.stringify({ date, heading, text, ...fields }),
     }),
 
   // --- Images (vault-scoped) ---

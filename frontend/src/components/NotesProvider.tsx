@@ -10,7 +10,7 @@ import {
   useState,
 } from "react";
 
-import { api, ApiError, isCollectionsVault, type CollectionMeta, type FolderMeta, type GitConfig, type GitStatusInfo, type Note, type NoteMeta, type SpaceInfo, type TagCount, type TaskItem, type VaultMeta } from "@/lib/api";
+import { api, ApiError, isCollectionsVault, type CollectionMeta, type FolderMeta, type GitConfig, type GitStatusInfo, type Note, type NoteMeta, type SpaceInfo, type TagCount, type TaskFields, type TaskItem, type VaultMeta } from "@/lib/api";
 import { migrateLegacyDashboard, type DashSection } from "@/lib/dashboard";
 import { extractTitleHeading, formatTitle, localDateKey, replaceOrAddTitleHeading } from "@/lib/note-utils";
 
@@ -27,6 +27,7 @@ import { isAndroidApp } from "@/lib/app-info";
 import { merge3 } from "@/lib/merge3";
 import { PRESENCE_EVENT } from "@/components/EditingNow";
 import { showNotice } from "@/components/NoticeToast";
+import { dayLabel, reminderTime } from "@/lib/tasks";
 
 // Settings that must be one per account (the Notepad has to be the same
 // note on every device), kept server-side and applied over the local ones.
@@ -248,7 +249,10 @@ type NotesContextValue = {
   // Tasks
   tasks: TaskItem[];
   refreshTasks: () => Promise<void>;
-  toggleTaskItem: (vaultId: string, noteId: string, line: number, checked: boolean) => Promise<void>;
+  toggleTaskItem: (task: TaskItem, checked: boolean) => Promise<void>;
+  updateTaskItem: (task: TaskItem, text: string, fields: TaskFields) => Promise<void>;
+  /** Adds an open task to today's daily note. */
+  createTaskItem: (text: string, fields: TaskFields) => Promise<void>;
   openNoteInVault: (vaultId: string, noteId: string) => Promise<void>;
   openJournalNote: (id: string) => Promise<void>;
   isJournalNote: (id: string) => boolean;
@@ -2121,19 +2125,86 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
     }
   }, [activeSpaceId]);
 
-  const toggleTaskItem = useCallback(async (vaultId: string, noteId: string, line: number, checked: boolean) => {
-    const doc = await api.toggleTask(vaultId, noteId, line, checked);
-    setNotesById((prev) => ({ ...prev, [noteId]: doc }));
-    if (vaultId === "journal") {
-      journalIdsRef.current.add(noteId);
-      void refreshJournal();
+  // After a task write: the note's new text, the journal list for journal
+  // notes, the task list. A 409 means the note changed since the list was
+  // read (the task moved or was edited): the fresh list replaces it.
+  const afterTaskWrite = useCallback(async (vaultId: string, write: () => Promise<Note>) => {
+    try {
+      const doc = await write();
+      setNotesById((prev) => ({ ...prev, [doc.id]: doc }));
+      if (vaultId === "journal") {
+        journalIdsRef.current.add(doc.id);
+        void refreshJournal();
+      }
+      return doc;
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        showNotice("That task changed in its note meanwhile. The list is up to date now; try again.");
+        return null;
+      }
+      throw e;
+    } finally {
+      await refreshTasks();
     }
-    await refreshTasks();
   }, [refreshTasks, refreshJournal]);
+
+  const toggleTaskItem = useCallback(async (task: TaskItem, checked: boolean) => {
+    await afterTaskWrite(task.vaultId, () => api.toggleTask(task, checked, localDateKey()));
+  }, [afterTaskWrite]);
+
+  const updateTaskItem = useCallback(async (task: TaskItem, text: string, fields: TaskFields) => {
+    await afterTaskWrite(task.vaultId, () => api.updateTask(task, text, fields));
+  }, [afterTaskWrite]);
+
+  // New tasks go into today's daily note (created with the configured
+  // heading when the day has none).
+  const createTaskItem = useCallback(async (text: string, fields: TaskFields) => {
+    const day = localDateKey();
+    const fmt = settingsRef.current.dailyDateFormat.trim();
+    const heading = fmt ? formatTitle(fmt, new Date(`${day}T00:00`)) : "";
+    await afterTaskWrite("journal", () => api.createTask(day, heading, text, fields));
+  }, [afterTaskWrite]);
 
   useEffect(() => {
     void refreshTasks();
   }, [refreshTasks]);
+
+  // Task reminders, inside the app only: while Nexote is open, an open task
+  // whose [reminder:: …] time has come (within the last week) shows a notice
+  // once per device.
+  useEffect(() => {
+    const KEY = "nexote:task-reminders-shown";
+    const check = () => {
+      const now = Date.now();
+      let shown: Record<string, number> = {};
+      try {
+        shown = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Record<string, number>;
+      } catch {
+        // start over
+      }
+      let changed = false;
+      for (const t of tasks) {
+        if (t.checked || !t.reminder) continue;
+        const at = reminderTime(t.reminder);
+        if (at === null || at > now || now - at > 7 * 86_400_000) continue;
+        const key = `${t.noteId}|${t.text}|${t.reminder}`;
+        if (shown[key]) continue;
+        shown[key] = at;
+        changed = true;
+        showNotice(`⏰ ${t.text}${t.due ? ` (due ${dayLabel(t.due)})` : ""}`);
+      }
+      for (const [key, at] of Object.entries(shown)) {
+        if (now - at > 30 * 86_400_000) {
+          delete shown[key];
+          changed = true;
+        }
+      }
+      if (changed) localStorage.setItem(KEY, JSON.stringify(shown));
+    };
+    check();
+    const timer = window.setInterval(check, 30_000);
+    return () => window.clearInterval(timer);
+  }, [tasks]);
 
   // Brings a daily note's first heading to the configured date format (it is
   // how the note names its day in the editor). Only the heading that mirrors
@@ -2349,6 +2420,8 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
             if (vaultId === activeVaultId) await refresh();
             else await refreshVaultTreeRef.current(vaultId!);
             void refreshTags(vaultId!);
+            // Checklist lines (tasks) may have changed.
+            if (/\[[ xX]\]/.test(`${base?.body ?? ""}\n${input.body ?? ""}`)) void refreshTasks();
             if (merged !== null && base) {
               // The cache keeps our text with the old version until the
               // editor shows the merged one: a save before that conflicts
@@ -2642,6 +2715,8 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
       tasks,
       refreshTasks,
       toggleTaskItem,
+      updateTaskItem,
+      createTaskItem,
       openNoteInVault,
       openJournalNote,
       isJournalNote: (id: string) => journalIdsRef.current.has(id),
@@ -2727,6 +2802,8 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
       tasks,
       refreshTasks,
       toggleTaskItem,
+      updateTaskItem,
+      createTaskItem,
       openNoteInVault,
       openJournalNote,
       setNoteIcon,

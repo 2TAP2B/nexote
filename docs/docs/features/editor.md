@@ -153,6 +153,32 @@ Checklist lines are tasks:
 
 Nexote collects open and done tasks from every vault you can access in the active space and from your journal. They appear in the sidebar's **Tasks** view and in the dashboard's tasks section, where ticking the checkbox completes the task in its note.
 
+### Dates, priority, reminder and repeat
+
+A task can carry optional details. They live in the task's own line as Dataview fields, the format the Obsidian Tasks plugin uses in its Dataview mode, so the file stays plain markdown and Obsidian reads it too:
+
+```markdown
+- [ ] File taxes [priority:: high] [repeat:: every year] [start:: 2027-01-05] [due:: 2027-01-31] [reminder:: 2027-01-30 09:00]
+```
+
+| Field | Value | Effect |
+|---|---|---|
+| `due` | `YYYY-MM-DD` | Sorts the task into Overdue, Today or Upcoming |
+| `start` | `YYYY-MM-DD` | Keeps the task under **Starts later** until that day |
+| `priority` | `highest`, `high`, `medium`, `low`, `lowest` | Sorts within a day and colors the checkbox |
+| `reminder` | `YYYY-MM-DD HH:MM` | Shows a notice in Nexote when the time comes |
+| `repeat` | `every day`, `every week`, `every 2 weeks`, `every month`, `every 3 days`, … | Ticking the task adds the next one |
+
+In the editor each field is a small chip ("Due Tomorrow", "High priority", "↻ Weekly"); an overdue due date is red. Click a chip to change it with a date picker or a list; clear the value to remove the field. Typing a field by hand, e.g. `[due:: 2027-01-31]`, turns into a chip at the closing bracket.
+
+**New task** at the top of the Tasks view opens a form with the name and every optional field. The new task goes into today's daily note, which is created if the day has none yet. The pencil next to a task opens the same form for any task, wherever it was written; saving rewrites only that task's line.
+
+The Tasks view lists open tasks in sections: **Overdue**, **Today**, **Upcoming** and **No date**, each sorted by due date and then priority. Tasks that start later and done tasks are folded away at the bottom. The dashboard's tasks section uses the same order and leaves out tasks that haven't started.
+
+**Repeating tasks:** ticking a task with `repeat`, in the Tasks view, on the dashboard or in the editor, adds its next occurrence on the line above, unticked, with every date moved on by the interval (a month later on the 31st becomes the last day of a shorter month). A repeating task without dates gets a due date one interval after today. The ticked one stays as a record.
+
+**Reminders** appear only inside Nexote: when a reminder's time comes while the app or web page is open, a notice shows the task at the top of the screen, once per device. There are no system notifications while Nexote is closed.
+
 ## Note history
 
 Before every save, Nexote stores a full copy of the previous version of the note. **Note history** in the note header (or the note menu on mobile) lists the saved versions with their time and a short preview. Editors can restore a version, which writes it back as the current note. Journal notes have a history too.

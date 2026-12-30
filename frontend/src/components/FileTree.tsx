@@ -42,6 +42,12 @@ import {
   X,
   Zap,
   Plus,
+  Bell,
+  CalendarClock,
+  CalendarDays,
+  Flag,
+  Pencil,
+  Repeat,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { createPortal } from "react-dom";
@@ -55,7 +61,10 @@ import { MobileActionSheet, type SheetAction } from "./mobile/MobileActionSheet"
 import { NotebookSheet } from "./mobile/NotebookPicker";
 import { notebookKey } from "@/lib/notebooks";
 import { getIcon, type IconComponent } from "@/lib/icons";
-import { api, FOLDER_LABEL_HEX, isCollectionsVault, type FolderMeta, type ImageMeta, type NoteMeta, type TaskItem, type VaultMeta } from "@/lib/api";
+import { api, FOLDER_LABEL_HEX, isCollectionsVault, type FolderMeta, type ImageMeta, type NoteMeta, type TaskFields, type TaskItem, type VaultMeta } from "@/lib/api";
+import { localDateKey } from "@/lib/note-utils";
+import { compareTasks, dayLabel as taskDayLabel, priorityInfo, reminderLabel, repeatLabel, taskGroup, type TaskGroup } from "@/lib/tasks";
+import { TaskDialog } from "./TaskDialog";
 import { IconGrid, placePopover } from "./IconGrid";
 import CollectionsList from "./collections/CollectionsList";
 import { useCollections } from "./collections/useCollections";
@@ -305,6 +314,8 @@ export default function FileTree({
     tasks,
     refreshTasks,
     toggleTaskItem,
+    updateTaskItem,
+    createTaskItem,
     isJournalNote,
     noteVaultMap,
     openDaily,
@@ -1305,11 +1316,13 @@ export default function FileTree({
           ) : view === "tasks" ? (
             <TasksView
               tasks={tasks}
-              activeId={activeId}
+              touch={touch}
               treeSelectedNav={treeSelectedNav}
               setTreeSelectedNav={setTreeSelectedNav}
               onOpenNote={openNoteInVault}
               onToggle={toggleTaskItem}
+              onUpdate={updateTaskItem}
+              onCreate={createTaskItem}
             />
           ) : view === "threads" ? (
             <ThreadsList touch={touch} openThreadId={openThreadId} />
@@ -3120,75 +3133,91 @@ function TagsView({
 }
 
 // --- Tasks View ---
-// Shows all checkbox items across all vaults as one flat list. Unchecked
-// tasks first, then a collapsible "Completed" section. Each row has an
-// inline checkbox toggle + task text + a small info line (note / vault / time).
+// Every checklist item of the active space's vaults and the journal, in
+// sections by due date (Overdue, Today, Upcoming, No date), each in work
+// order (due, then priority). Tasks whose start lies ahead and done ones
+// fold away below. "New task" adds one to today's daily note; the pencil
+// edits a task's details (written into its line as [due:: …] fields).
+const TASK_SECTIONS: { group: TaskGroup; label: string }[] = [
+  { group: "overdue", label: "Overdue" },
+  { group: "today", label: "Today" },
+  { group: "upcoming", label: "Upcoming" },
+  { group: "someday", label: "No date" },
+];
+
 function TasksView({
   tasks,
-  activeId,
+  touch,
   treeSelectedNav,
   setTreeSelectedNav,
   onOpenNote,
   onToggle,
+  onUpdate,
+  onCreate,
 }: {
   tasks: TaskItem[];
-  activeId: string | null;
+  touch: boolean;
   treeSelectedNav?: string | null;
   setTreeSelectedNav?: (nav: string | null) => void;
   onOpenNote: (vaultId: string, noteId: string) => void;
-  onToggle: (vaultId: string, noteId: string, line: number, checked: boolean) => void;
+  onToggle: (task: TaskItem, checked: boolean) => Promise<void>;
+  onUpdate: (task: TaskItem, text: string, fields: TaskFields) => Promise<void>;
+  onCreate: (text: string, fields: TaskFields) => Promise<void>;
 }) {
   const { canEditVault } = useCanEdit();
   const [showCompleted, setShowCompleted] = useState(false);
+  const [showLater, setShowLater] = useState(false);
+  // null = closed, "new" = create, a task = edit it.
+  const [dialog, setDialog] = useState<TaskItem | "new" | null>(null);
+  const today = localDateKey();
 
-  const unchecked = useMemo(
-    () => tasks.filter((t) => !t.checked).sort((a, b) => a.noteTitle.localeCompare(b.noteTitle)),
-    [tasks],
+  const { sections, later, completed } = useMemo(() => {
+    const byGroup: Record<TaskGroup, TaskItem[]> = { overdue: [], today: [], upcoming: [], someday: [], later: [] };
+    for (const t of tasks) if (!t.checked) byGroup[taskGroup(t, today)].push(t);
+    for (const list of Object.values(byGroup)) list.sort(compareTasks);
+    byGroup.later.sort((a, b) => (a.start ?? "").localeCompare(b.start ?? "") || compareTasks(a, b));
+    return {
+      sections: TASK_SECTIONS.map((s) => ({ ...s, tasks: byGroup[s.group] })).filter((s) => s.tasks.length > 0),
+      later: byGroup.later,
+      completed: tasks.filter((t) => t.checked).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    };
+  }, [tasks, today]);
+
+  const chip = (key: string, content: React.ReactNode, color?: string) => (
+    <span key={key} className="inline-flex shrink-0 items-center gap-0.5" style={{ color }}>
+      {content}
+    </span>
   );
-  const completed = useMemo(
-    () => tasks.filter((t) => t.checked).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
-    [tasks],
-  );
 
-  // Group open tasks by their owning note (unchecked is already note-sorted)
-  // so the list reads as sections instead of repeating the note name per row.
-  const groupedOpen = useMemo(() => {
-    const groups: {
-      vaultId: string;
-      noteId: string;
-      title: string;
-      tasks: TaskItem[];
-    }[] = [];
-    for (const t of unchecked) {
-      const last = groups[groups.length - 1];
-      if (last && last.vaultId === t.vaultId && last.noteId === t.noteId) {
-        last.tasks.push(t);
-      } else {
-        groups.push({
-          vaultId: t.vaultId,
-          noteId: t.noteId,
-          title: t.noteTitle || "Untitled",
-          tasks: [t],
-        });
-      }
-    }
-    return groups;
-  }, [unchecked]);
-
-  const renderTask = (t: TaskItem, showNote: boolean) => {
-    const navKey = `task:${t.vaultId}:${t.noteId}:${t.line}`;
+  const renderTask = (t: TaskItem) => {
+    const key = `${t.vaultId}:${t.noteId}:${t.line}`;
+    const navKey = `task:${key}`;
     const navSelected = treeSelectedNav === navKey;
+    const editable = canEditVault(t.vaultId);
+    const prio = priorityInfo(t.priority);
+    const overdue = !t.checked && !!t.due && t.due < today;
+    const chips = [
+      t.start && t.start > today && !t.checked
+        ? chip("start", <><CalendarClock size={11} /> Starts {taskDayLabel(t.start, today)}</>)
+        : null,
+      t.due
+        ? chip("due", <><CalendarDays size={11} /> {taskDayLabel(t.due, today)}</>, overdue ? "#dc2626" : t.due === today && !t.checked ? "var(--primary)" : undefined)
+        : null,
+      prio ? chip("prio", <><Flag size={11} /> {prio.label}</>, prio.color) : null,
+      t.repeat ? chip("repeat", <><Repeat size={11} /> {repeatLabel(t.repeat)}</>) : null,
+      t.reminder ? chip("reminder", <><Bell size={11} /> {reminderLabel(t.reminder, today)}</>) : null,
+    ].filter(Boolean);
     return (
-      <li key={`${t.vaultId}:${t.noteId}:${t.line}`}>
+      <li key={key}>
         <div
-          data-task-key={`${t.vaultId}:${t.noteId}:${t.line}`}
+          data-task-key={key}
           onMouseEnter={() => setTreeSelectedNav?.(navKey)}
           className="group flex w-full items-start gap-2.5 transition-colors hover:bg-white/5"
           style={{
             paddingLeft: 14,
-            paddingRight: 14,
-            paddingTop: 6,
-            paddingBottom: 6,
+            paddingRight: 8,
+            paddingTop: touch ? 9 : 6,
+            paddingBottom: touch ? 9 : 6,
             borderRadius: 5,
             background: navSelected ? "rgba(255,255,255,0.06)" : undefined,
           }}
@@ -3196,19 +3225,19 @@ function TasksView({
           <button
             type="button"
             aria-label={t.checked ? "Mark as open" : "Mark as done"}
-            disabled={!canEditVault(t.vaultId)}
-            title={canEditVault(t.vaultId) ? undefined : "View only"}
+            disabled={!editable}
+            title={editable ? undefined : "View only"}
             onClick={(e) => {
               e.stopPropagation();
-              onToggle(t.vaultId, t.noteId, t.line, !t.checked);
+              void onToggle(t, !t.checked);
             }}
             className="mt-0.5 flex shrink-0 items-center justify-center transition-colors disabled:opacity-40"
             style={{
-              width: 20,
-              height: 20,
+              width: touch ? 22 : 20,
+              height: touch ? 22 : 20,
               minHeight: 20,
               borderRadius: 6,
-              border: "2px solid var(--primary)",
+              border: `2px solid ${prio && !t.checked ? prio.color : "var(--primary)"}`,
               background: t.checked ? "var(--primary)" : "transparent",
             }}
           >
@@ -3224,10 +3253,9 @@ function TasksView({
             className="flex min-w-0 flex-1 flex-col gap-0.5 text-left"
           >
             <span
-              className="truncate"
+              className={touch ? "line-clamp-2" : "truncate"}
               style={{
-                fontSize: 13,
-                fontWeight: 400,
+                fontSize: touch ? 15 : 13,
                 color: t.checked ? "var(--muted-foreground)" : "var(--foreground)",
                 textDecoration: t.checked ? "line-through" : "none",
                 opacity: t.checked ? 0.6 : 1,
@@ -3235,103 +3263,119 @@ function TasksView({
             >
               {t.text || "(empty task)"}
             </span>
-            <span
-              className="truncate"
-              style={{ fontSize: 11, color: "var(--muted-foreground)", opacity: 0.7 }}
-            >
-              {showNote
-                ? `${t.noteTitle || "Untitled"} · ${t.vaultName} · ${formatTime(t.updatedAt)}`
-                : `${t.vaultName} · ${formatTime(t.updatedAt)}`}
+            {chips.length > 0 && (
+              <span className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5" style={{ fontSize: touch ? 12 : 11, color: "var(--muted-foreground)" }}>
+                {chips}
+              </span>
+            )}
+            <span className="truncate" style={{ fontSize: touch ? 12 : 11, color: "var(--muted-foreground)", opacity: 0.7 }}>
+              {`${t.noteTitle || "Untitled"} · ${t.vaultName}`}
             </span>
           </button>
+          {editable && (
+            <button
+              type="button"
+              aria-label="Edit task"
+              title="Edit task"
+              onClick={() => setDialog(t)}
+              className={
+                "flex shrink-0 items-center justify-center rounded-md text-muted-foreground transition-opacity hover:bg-white/10 hover:text-foreground " +
+                (touch ? "h-9 w-9" : "h-6 w-6 opacity-0 focus:opacity-100 group-hover:opacity-100")
+              }
+            >
+              <Pencil size={touch ? 16 : 13} />
+            </button>
+          )}
         </div>
       </li>
     );
   };
 
+  const sectionHeader = (label: string, count: number, tone?: string) => (
+    <div className="flex items-center gap-1.5" style={{ paddingLeft: 14, paddingRight: 14, paddingTop: 10, paddingBottom: 2 }}>
+      <span style={{ fontSize: 11, fontWeight: 600, color: tone ?? "var(--muted-foreground)" }}>{label}</span>
+      <span
+        className="rounded-full px-1.5"
+        style={{
+          fontSize: 10,
+          fontWeight: 500,
+          color: tone ?? "var(--primary)",
+          background: `color-mix(in oklab, ${tone ?? "var(--primary)"} 10%, transparent)`,
+        }}
+      >
+        {count}
+      </span>
+    </div>
+  );
+
+  const fold = (label: string, list: TaskItem[], open: boolean, toggle: () => void) =>
+    list.length > 0 && (
+      <div className="mt-2" style={{ borderTop: "1px solid color-mix(in oklab, var(--muted-foreground) 15%, transparent)" }}>
+        <button
+          type="button"
+          onClick={toggle}
+          className="flex w-full items-center gap-1.5 px-3 py-1.5 transition-colors hover:bg-white/5"
+          style={{ borderRadius: 5, color: "var(--muted-foreground)" }}
+        >
+          <ChevronRight className={["h-3 w-3 shrink-0 transition-transform", open ? "rotate-90" : ""].join(" ")} />
+          <span style={{ fontSize: 11, fontWeight: 600 }}>{label}</span>
+          <span
+            className="shrink-0 rounded-full px-1.5"
+            style={{ fontSize: 10, fontWeight: 500, background: "color-mix(in oklab, var(--muted-foreground) 12%, transparent)" }}
+          >
+            {list.length}
+          </span>
+        </button>
+        {open && <ul>{list.map(renderTask)}</ul>}
+      </div>
+    );
+
   return (
     <div className="pt-1">
+      <div style={{ paddingLeft: 8, paddingRight: 8 }}>
+        <button
+          type="button"
+          onClick={() => setDialog("new")}
+          className={
+            "flex w-full items-center gap-2 rounded-lg px-2 text-left font-medium transition-colors hover:bg-white/5 " +
+            (touch ? "h-11 text-[15px]" : "h-8 text-[13px]")
+          }
+          style={{ color: "var(--primary)" }}
+        >
+          <Plus size={touch ? 18 : 15} /> New task
+        </button>
+      </div>
       {tasks.length === 0 ? (
         <div className="flex flex-col items-center gap-2 px-3 py-8 text-center">
           <ListTodo size={20} style={{ color: "var(--muted-foreground)", opacity: 0.6 }} />
           <div style={{ fontSize: 12, color: "var(--muted-foreground)" }}>
-            No tasks yet. Add &quot;- [ ]&quot; checkboxes to your notes.
+            No tasks yet. Add one with New task, or write &quot;- [ ]&quot; in any note.
           </div>
         </div>
       ) : (
         <>
-          {/* Open tasks grouped by note */}
-          <ul>
-            {groupedOpen.map((g) => (
-              <li key={`${g.vaultId}:${g.noteId}`}>
-                <button
-                  type="button"
-                  onClick={() => onOpenNote(g.vaultId, g.noteId)}
-                  className="flex w-full items-center gap-1.5 transition-colors hover:bg-white/5"
-                  style={{ paddingLeft: 14, paddingRight: 14, paddingTop: 9, paddingBottom: 3, borderRadius: 5 }}
-                >
-                  <FileText
-                    size={11}
-                    className="shrink-0"
-                    style={{ color: "var(--muted-foreground)", opacity: 0.7 }}
-                  />
-                  <span
-                    className="truncate"
-                    style={{ fontSize: 11, fontWeight: 600, color: "var(--muted-foreground)" }}
-                  >
-                    {g.title}
-                  </span>
-                  <span
-                    className="ml-auto shrink-0 rounded-full px-1.5"
-                    style={{
-                      fontSize: 10,
-                      fontWeight: 500,
-                      color: "var(--primary)",
-                      background: "color-mix(in oklab, var(--primary) 10%, transparent)",
-                    }}
-                  >
-                    {g.tasks.length}
-                  </span>
-                </button>
-                <ul>
-                  {g.tasks.map((t) => renderTask(t, false))}
-                </ul>
-              </li>
-            ))}
-          </ul>
-
-          {/* Completed */}
-          {completed.length > 0 && (
-            <div className="mt-2" style={{ borderTop: "1px solid color-mix(in oklab, var(--muted-foreground) 15%, transparent)" }}>
-              <button
-                type="button"
-                onClick={() => setShowCompleted((v) => !v)}
-                className="flex w-full items-center gap-1.5 px-3 py-1.5 transition-colors hover:bg-white/5"
-                style={{ borderRadius: 5, color: "var(--muted-foreground)" }}
-              >
-                <ChevronRight
-                  className={["h-3 w-3 shrink-0 transition-transform", showCompleted ? "rotate-90" : ""].join(" ")}
-                />
-                <span style={{ fontSize: 11, fontWeight: 600 }}>Completed</span>
-                <span
-                  className="shrink-0 rounded-full px-1.5"
-                  style={{
-                    fontSize: 10,
-                    fontWeight: 500,
-                    background: "color-mix(in oklab, var(--muted-foreground) 12%, transparent)",
-                  }}
-                >
-                  {completed.length}
-                </span>
-              </button>
-              {showCompleted && (
-                <ul>
-                  {completed.map((t) => renderTask(t, true))}
-                </ul>
-              )}
+          {sections.length === 0 && (
+            <div className="px-4 py-4" style={{ fontSize: 12, color: "var(--muted-foreground)" }}>
+              Nothing open right now.
             </div>
           )}
+          {sections.map((s) => (
+            <section key={s.group}>
+              {sectionHeader(s.label, s.tasks.length, s.group === "overdue" ? "#dc2626" : undefined)}
+              <ul>{s.tasks.map(renderTask)}</ul>
+            </section>
+          ))}
+          {fold("Starts later", later, showLater, () => setShowLater((v) => !v))}
+          {fold("Completed", completed, showCompleted, () => setShowCompleted((v) => !v))}
         </>
+      )}
+      {dialog && (
+        <TaskDialog
+          touch={touch}
+          task={dialog === "new" ? null : dialog}
+          onClose={() => setDialog(null)}
+          onSave={(text, fields) => (dialog === "new" ? onCreate(text, fields) : onUpdate(dialog, text, fields))}
+        />
       )}
     </div>
   );

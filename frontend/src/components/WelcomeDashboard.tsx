@@ -21,6 +21,7 @@ import { useEffect, useMemo, useState } from "react";
 import { DASH_SECTIONS, dashActions, dashLayout, QUICK_ACTIONS, type DashSection, type QuickActionId } from "@/lib/dashboard";
 import { useNotes } from "@/lib/notes-context";
 import { isThreadMeta, openThread, threadPreview } from "@/lib/threads";
+import { activeOpenTasks, dayLabel } from "@/lib/tasks";
 import { useCanEdit } from "@/components/useCanEdit";
 import { useOpenThreads, useSharedTags } from "@/components/threads/useAllThreads";
 import { isPriorityLevel, PriorityDot } from "@/components/threads/priority";
@@ -159,7 +160,7 @@ export default function WelcomeDashboard({ onOpenPalette }: { onOpenPalette?: ()
     else void openNoteInVault(entry.vaultId, entry.id);
   };
 
-  const openTasks = useMemo(() => tasks.filter((t) => !t.checked), [tasks]);
+  const openTasks = useMemo(() => activeOpenTasks(tasks), [tasks]);
   const openTaskNote = (task: (typeof tasks)[number]) => {
     if (task.vaultId === "journal") void openJournalNote(task.noteId);
     else void openNoteInVault(task.vaultId, task.noteId);
@@ -437,12 +438,12 @@ export default function WelcomeDashboard({ onOpenPalette }: { onOpenPalette?: ()
                 <button
                   type="button"
                   aria-label="Complete task"
-                  onClick={() => void toggleTaskItem(t.vaultId, t.noteId, t.line, !t.checked)}
+                  onClick={() => void toggleTaskItem(t, !t.checked)}
                   className={`h-4 w-4 shrink-0 rounded border-2 border-primary/70 transition-colors hover:bg-primary/20 ${compact ? "" : "mt-0.5"}`}
                 />
                 <button type="button" onClick={() => openTaskNote(t)} className="flex min-w-0 flex-1 flex-col text-left">
                   <span className="truncate text-sm text-foreground">{t.text}</span>
-                  {!compact && <span className="truncate text-xs text-muted-foreground">{t.noteTitle || "Untitled"}</span>}
+                  {!compact && <span className="truncate text-xs text-muted-foreground">{t.due ? `${dayLabel(t.due)} · ` : ""}{t.noteTitle || "Untitled"}</span>}
                 </button>
               </div>
             ))}

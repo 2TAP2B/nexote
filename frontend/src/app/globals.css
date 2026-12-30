@@ -638,6 +638,46 @@ body {
   outline: 2px solid color-mix(in oklab, var(--crepe-color-primary) 50%, transparent);
 }
 
+/* Task details ([due:: …] and friends, editor/taskFields.ts): a chip with
+   its label from data-label and an invisible native picker on top. */
+.milkdown .ProseMirror .nexote-task-field {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  margin: 0 2px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 0.8em;
+  line-height: 1.6;
+  vertical-align: 0.08em;
+  white-space: nowrap;
+  cursor: pointer;
+  color: var(--task-field-color, var(--crepe-color-on-surface-variant, currentColor));
+  background: color-mix(in oklab, var(--task-field-color, var(--crepe-color-primary)) 12%, transparent);
+}
+.milkdown .ProseMirror .nexote-task-field::after {
+  content: attr(data-label);
+}
+.milkdown .ProseMirror .nexote-task-field[data-overdue="true"] {
+  --task-field-color: #dc2626;
+}
+.milkdown .ProseMirror .nexote-task-field.ProseMirror-selectednode {
+  outline: 2px solid color-mix(in oklab, var(--crepe-color-primary) 50%, transparent);
+}
+.milkdown .ProseMirror .nexote-task-field-picker {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  border: 0;
+  padding: 0;
+}
+.milkdown .ProseMirror .nexote-task-field-picker:disabled {
+  pointer-events: none;
+}
+
 /* Block selection mode: taps pick whole blocks (list items one by one). */
 .milkdown .ProseMirror.nexote-block-select-mode {
   cursor: pointer;

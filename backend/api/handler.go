@@ -296,6 +296,8 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /api/tasks", h.listTasks)
 	mux.HandleFunc("GET /api/backlinks", h.listBacklinks)
 	mux.HandleFunc("PUT /api/tasks", h.toggleTask)
+	mux.HandleFunc("PATCH /api/tasks", h.updateTask)
+	mux.HandleFunc("POST /api/tasks", h.createTask)
 
 	// AI proxy routes (vault-independent, forward to OpenAI-compatible APIs)
 	mux.HandleFunc("POST /api/ai/chat", h.aiChat)
@@ -1755,15 +1757,17 @@ func (h *Handler) listBacklinks(w http.ResponseWriter, r *http.Request) {
 
 // TaskPayload is a task annotated with vault info, returned by GET /api/tasks.
 type TaskPayload struct {
-	VaultID    string `json:"vaultId"`
-	VaultName  string `json:"vaultName"`
-	NoteID     string `json:"noteId"`
-	NoteTitle  string `json:"noteTitle"`
-	Text       string `json:"text"`
-	Checked    bool   `json:"checked"`
-	Line       int    `json:"line"`
-	CreatedAt  string `json:"createdAt"`
-	UpdatedAt  string `json:"updatedAt"`
+	VaultID   string `json:"vaultId"`
+	VaultName string `json:"vaultName"`
+	NoteID    string `json:"noteId"`
+	NoteTitle string `json:"noteTitle"`
+	Text      string `json:"text"`
+	Raw       string `json:"raw"`
+	Checked   bool   `json:"checked"`
+	Line      int    `json:"line"`
+	CreatedAt string `json:"createdAt"`
+	UpdatedAt string `json:"updatedAt"`
+	notes.TaskFields
 }
 
 // listTasks collects checkboxes from the user's vaults (one space with
@@ -1782,15 +1786,17 @@ func (h *Handler) listTasks(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, t := range tasks {
 			result = append(result, TaskPayload{
-				VaultID:   vaultID,
-				VaultName: vaultName,
-				NoteID:    t.NoteID,
-				NoteTitle: t.NoteTitle,
-				Text:      t.Text,
-				Checked:   t.Checked,
-				Line:      t.Line,
-				CreatedAt: t.CreatedAt.Format(timeRFC3339Millis),
-				UpdatedAt: t.UpdatedAt.Format(timeRFC3339Millis),
+				VaultID:    vaultID,
+				VaultName:  vaultName,
+				NoteID:     t.NoteID,
+				NoteTitle:  t.NoteTitle,
+				Text:       t.Text,
+				Raw:        t.Raw,
+				Checked:    t.Checked,
+				Line:       t.Line,
+				CreatedAt:  t.CreatedAt.Format(timeRFC3339Millis),
+				UpdatedAt:  t.UpdatedAt.Format(timeRFC3339Millis),
+				TaskFields: t.TaskFields,
 			})
 		}
 	}
@@ -1809,12 +1815,17 @@ func (h *Handler) listTasks(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"tasks": result})
 }
 
+// toggleTask ticks or unticks a task. `raw` (the task text the client saw)
+// finds the task again when the note was edited since; `today` (the
+// client's YYYY-MM-DD) dates the next copy of a recurring task.
 func (h *Handler) toggleTask(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		VaultID string `json:"vaultId"`
 		NoteID  string `json:"noteId"`
 		Line    int    `json:"line"`
+		Raw     string `json:"raw"`
 		Checked bool   `json:"checked"`
+		Today   string `json:"today"`
 	}
 	if err := decodeBody(r, &in); err != nil {
 		writeError(w, http.StatusBadRequest, err)
@@ -1825,14 +1836,102 @@ func (h *Handler) toggleTask(w http.ResponseWriter, r *http.Request) {
 		h.writeRegistryError(w, err)
 		return
 	}
-	doc, err := store.SetTaskChecked(in.NoteID, in.Line, in.Checked)
+	doc, err := store.SetTaskChecked(in.NoteID, in.Line, in.Raw, in.Checked, in.Today)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err)
+		writeTaskError(w, err)
 		return
 	}
 	// Broadcast so open clients refresh (mirrors journalUpdateNote).
 	h.publishNote(r, in.VaultID, in.NoteID, doc.Meta.UpdatedAt)
 	writeJSON(w, http.StatusOK, toPayload(doc))
+}
+
+// updateTask rewrites a task's text and details (PATCH /api/tasks).
+func (h *Handler) updateTask(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		VaultID string `json:"vaultId"`
+		NoteID  string `json:"noteId"`
+		Line    int    `json:"line"`
+		Raw     string `json:"raw"`
+		Text    string `json:"text"`
+		notes.TaskFields
+	}
+	if err := decodeBody(r, &in); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	store, err := h.storeFor(currentUser(r), in.VaultID, notes.SpaceEditor)
+	if err != nil {
+		h.writeRegistryError(w, err)
+		return
+	}
+	doc, err := store.UpdateTask(in.NoteID, in.Line, in.Raw, in.Text, in.TaskFields)
+	if err != nil {
+		writeTaskError(w, err)
+		return
+	}
+	h.publishNote(r, in.VaultID, in.NoteID, doc.Meta.UpdatedAt)
+	writeJSON(w, http.StatusOK, toPayload(doc))
+}
+
+// createTask adds a task to the caller's daily note of `date` (the client's
+// today, YYYY-MM-DD), creating the note when the day has none
+// (POST /api/tasks; `heading` names a new note's first heading like
+// GET /api/journal/daily).
+func (h *Handler) createTask(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Date    string `json:"date"`
+		Heading string `json:"heading"`
+		Text    string `json:"text"`
+		notes.TaskFields
+	}
+	if err := decodeBody(r, &in); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if _, err := in.TaskFields.Normalize(); err != nil || strings.TrimSpace(in.Text) == "" {
+		if err == nil {
+			err = fmt.Errorf("%w: the task needs a name", notes.ErrInvalidTask)
+		}
+		writeTaskError(w, err)
+		return
+	}
+	journal, err := h.journal(r)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	daily, changed, err := journal.Daily(in.Date, in.Heading)
+	if errors.Is(err, notes.ErrInvalidDate) {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	doc, err := journal.AppendTask(daily.Meta.ID, in.Text, in.TaskFields)
+	if err != nil {
+		writeTaskError(w, err)
+		return
+	}
+	// A new day's note (or two of the day merged) changes the journal tree.
+	if changed {
+		h.publishTree(r, "journal")
+	}
+	h.publishNote(r, "journal", doc.Meta.ID, doc.Meta.UpdatedAt)
+	writeJSON(w, http.StatusOK, toPayload(doc))
+}
+
+func writeTaskError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, notes.ErrTaskMoved):
+		writeError(w, http.StatusConflict, err)
+	case errors.Is(err, notes.ErrNotFound):
+		writeError(w, http.StatusNotFound, err)
+	default:
+		writeError(w, http.StatusBadRequest, err)
+	}
 }
 
 // --- Git sync handlers (admins only: the backup covers the whole server) ---
